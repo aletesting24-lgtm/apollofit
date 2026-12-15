@@ -1,4 +1,4 @@
-const CACHE = "apollofit-shell-v1";
+const CACHE = "apollofit-shell-v2";
 const FILES = ["/", "/app-config.js", "/apollo-runtime.js", "/workout-model.mjs", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 const SUPABASE_LIBRARY = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.90.1/dist/umd/supabase.js";
 

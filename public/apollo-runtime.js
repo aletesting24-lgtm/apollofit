@@ -75,6 +75,119 @@ function formatWorkoutDate(value) {
   return new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeStyle: "short", timeZone }).format(new Date(value));
 }
 
+function formatKg(value) {
+  return new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 }).format(value) + " kg";
+}
+
+function workoutSessions() {
+  const saved = new Set(state.history.map((item) => item.id).filter(Boolean));
+  const pending = state.pending.filter((item) => !saved.has(item.client_session_id))
+    .map((item) => ({ ...sessionForDisplay(item), pending: true }));
+  return state.history.concat(pending).sort((a,b) => Date.parse(b.date) - Date.parse(a.date));
+}
+
+function latestExerciseHtml(entry) {
+  if (!entry) return "";
+  const { weight, notes } = entry;
+  let html = "";
+  if (weight) {
+    let value = formatKg(weight.kg);
+    if (weight.mode === "per_hand") value += " per mano";
+    if (weight.reps !== null) value += " × " + weight.reps + " rip.";
+    html += '<p class="compact-note last-exercise">Ultimo carico' + (weight.legacy ? ' dalla nota' : '') +
+      ' · ' + escapeHtml(value + " · " + formatWorkoutDate(weight.date)) + '</p>';
+  }
+  if (notes) {
+    html += '<p class="compact-note last-exercise">Ultima nota · ' +
+      escapeHtml(notes.text + " · " + formatWorkoutDate(notes.date)) + '</p>';
+  }
+  return html;
+}
+
+function exerciseDetailsHtml(detail) {
+  const sets = (detail.sets || []).filter((set) => set.completed);
+  const lines = sets.map((set) => {
+    const kg = model.readWeight(set.kg), reps = model.readReps(set.reps);
+    const values = [kg === null ? "" : formatKg(kg) + (detail.weight_mode === "per_hand" ? " per mano" : ""),
+      reps === null ? "" : reps + " rip.", set.actual];
+    return values.filter(Boolean).join(" × ");
+  });
+  let html = '<div class="history-exercise"><strong>' + escapeHtml(detail.name || "Esercizio") + '</strong>';
+  if (detail.skipped) html += '<p class="compact-note">Saltato</p>';
+  const description = lines.some(Boolean) ? lines.map((line, i) => line || "Serie " + (i + 1) + " senza dettaglio").join(" · ")
+    : sets.length ? sets.length + (sets.length === 1 ? " serie completata" : " serie completate") : "";
+  if (description) html += '<p>' + escapeHtml(description) + '</p>';
+  if (detail.load) html += '<p class="last-exercise">Note · ' + escapeHtml(detail.load) + '</p>';
+  return html + '</div>';
+}
+
+let historyFilter = "";
+let visibleHistorySessions = 20;
+
+function renderHistory(main) {
+  const all = workoutSessions();
+  const recent = model.lastExerciseEntries(all);
+  const exercises = new Map();
+  for (const session of all) for (const detail of session.details || []) {
+    if (detail.name) exercises.set(detail.name.trim().toLowerCase(), detail.name);
+  }
+  const entries = [...exercises].sort((a,b) => a[1].localeCompare(b[1], "it"));
+  const filtered = historyFilter ? all.filter((session) =>
+    session.details?.some((detail) => detail.name?.trim().toLowerCase() === historyFilter)) : all;
+  let html = '<div class="day-head"><h2>Cronologia</h2><p class="compact-note">Volume = kg × ripetizioni delle serie completate con entrambi i valori.</p></div>';
+  if (!all.length) {
+    main.innerHTML = html + '<div class="card-box"><p>Le sedute registrate in ApolloFit compariranno qui.</p>' +
+      '<button class="btn primary" onclick="go(\'A\')">Apri allenamento A</button></div>';
+    return;
+  }
+  if (entries.length) {
+    html += '<div class="card-box history-filter"><label for="history-exercise">Esercizio</label><br>' +
+      '<select id="history-exercise" onchange="setHistoryExercise(this.value)"><option value="">Tutti gli esercizi</option>';
+    for (const [key, name] of entries) html += '<option value="' + escapeHtml(key) + '"' +
+      (key === historyFilter ? ' selected' : '') + '>' + escapeHtml(name) + '</option>';
+    html += '</select>';
+    if (historyFilter) html += latestExerciseHtml(recent.get(historyFilter)) ||
+      '<p class="compact-note">Nessun carico o nota registrati per questo esercizio.</p>';
+    else if (recent.size) {
+      html += '<details class="recovery-session"><summary>Ultimi carichi e note per esercizio</summary>';
+      for (const [key, name] of entries) if (recent.has(key)) {
+        html += '<div class="history-exercise"><strong>' + escapeHtml(name) + '</strong>' + latestExerciseHtml(recent.get(key)) + '</div>';
+      }
+      html += '</details>';
+    }
+    html += '</div>';
+  }
+  for (const [index, session] of filtered.slice(0,visibleHistorySessions).entries()) {
+    const total = model.workoutVolume(session.details);
+    const details = (session.details || []).filter((detail) =>
+      (!historyFilter || detail.name?.trim().toLowerCase() === historyFilter) &&
+      (detail.load || detail.skipped || detail.sets?.some((set) => set.completed)));
+    html += '<details class="card-box recovery-session"' + (index === 0 ? ' open' : '') + '><summary><strong>' +
+      escapeHtml(session.title) + '</strong> · ' + escapeHtml(formatWorkoutDate(session.date)) +
+      (total.counted ? ' · ' + escapeHtml(formatKg(total.kg)) : '') + '</summary>' +
+      recoveryLine("Volume seduta", total.counted ? formatKg(total.kg) : "Non disponibile") +
+      recoveryLine("Serie completate", session.doneSets + "/" + session.totalSets);
+    if (total.missing && total.counted) html += '<p class="compact-note">Volume parziale · ' +
+      total.missing + ' serie senza peso o ripetizioni.</p>';
+    if (session.pending) html += '<p class="status-line warn">In attesa di sincronizzazione</p>';
+    if (!Array.isArray(session.details)) html += '<p class="compact-note">Questa seduta ha solo il riepilogo delle serie.</p>';
+    html += details.map(exerciseDetailsHtml).join("") + '</details>';
+  }
+  if (filtered.length > visibleHistorySessions) html += '<button class="btn" onclick="showMoreHistory()">Mostra altre sedute</button>';
+  main.innerHTML = html;
+}
+
+function setHistoryExercise(value) {
+  historyFilter = value;
+  visibleHistorySessions = 20;
+  renderMain();
+}
+
+function showMoreHistory() {
+  visibleHistorySessions += 20;
+  renderMain();
+}
+
 function recoveryLine(label, value) {
   return '<div class="stat-row"><span class="k">' + escapeHtml(label) +
     '</span><span class="v">' + escapeHtml(value ?? "—") + '</span></div>';
@@ -105,10 +218,8 @@ function recoveryMetrics(end) {
 }
 
 function renderRecovery(main) {
-  const cloud = new Set(state.history.map((item) => item.id).filter(Boolean));
-  const pending = state.pending.filter((item) => !cloud.has(item.client_session_id)).map(sessionForDisplay);
   const visible = new Set();
-  const sessions = state.history.concat(pending).map((session) => {
+  const sessions = workoutSessions().map((session) => {
     const watch = model.overlappingGarminActivity(session, state.garminRows);
     if (watch) visible.add(watch.garmin_activity_id);
     return { date: session.date, title: session.title, session, watch };
@@ -129,18 +240,10 @@ function renderRecovery(main) {
     if (item.session) {
       const session = item.session;
       html += recoveryLine("Serie completate", session.doneSets + "/" + session.totalSets);
-      if (pending.includes(session)) html += '<p class="status-line warn">In attesa di sincronizzazione</p>';
+      if (session.pending) html += '<p class="status-line warn">In attesa di sincronizzazione</p>';
       if (Array.isArray(session.details)) {
-        html += '<ul>';
-        for (const detail of session.details) {
-          const sets = Array.isArray(detail.sets) ? detail.sets : [];
-          const completed = sets.filter((set) => set.completed);
-          const actual = completed.map((set) => set.actual).filter(Boolean);
-          const parts = [detail.name, detail.skipped ? "saltato" : completed.length + "/" + sets.length + " serie", detail.load];
-          if (actual.length) parts.push(actual.join(" / "));
-          html += '<li>' + escapeHtml(parts.filter(Boolean).join(" · ")) + '</li>';
-        }
-        html += '</ul>';
+        html += session.details.filter((detail) => detail.skipped || detail.load || detail.sets?.some((set) => set.completed))
+          .map(exerciseDetailsHtml).join("");
       }
     }
     if (item.watch) {
@@ -159,13 +262,52 @@ function markWorkoutStart() {
   if (PROGRAM[day] && day !== "mob" && !state.drafts[day]) state.drafts[day] = new Date().toISOString();
 }
 
-function toggleSet(key, index, seconds) {
+function toggleSet(key, index, seconds, timed) {
   markWorkoutStart();
   if (!state.done[key]) state.done[key] = [];
-  state.done[key][index] = !state.done[key][index];
+  state.done[key][index] = !model.isCompleted(state, key, index, timed);
   saveLocal();
   renderMain();
   if (state.done[key][index] && seconds > 0) startTimer(seconds);
+}
+
+function seriesInputHtml(key,index,field,label,keyboard,value) {
+  return '<label>' + label + '<input data-set-field="' + field + '" aria-label="' + label + ' serie ' + (index+1) +
+    '" inputmode="' + keyboard + '" maxlength="' + (field==="kg"?7:3) + '" value="' + escapeHtml(value ?? "") +
+    '" oninput="setSeriesValue(\'' + key + '\',' + index + ',this)"></label>';
+}
+
+function setSeriesValue(key,index,input) {
+  const field = input.dataset.setField;
+  markWorkoutStart();
+  if (!state.seriesInputs[key]) state.seriesInputs[key] = [];
+  if (!state.seriesInputs[key][index]) state.seriesInputs[key][index] = {};
+  state.seriesInputs[key][index][field] = input.value;
+  const parsed = field==="kg" ? model.readWeight(input.value) : model.readReps(input.value);
+  input.setAttribute("aria-invalid", Boolean(input.value.trim() && parsed===null));
+  const mark = document.getElementById("set-"+key+"-"+index);
+  const groupSkipped = mark.closest(".ex").classList.contains("skipped");
+  const complete = !groupSkipped && model.isCompleted(state,key,index,false);
+  mark.classList.toggle("on",complete);
+  mark.setAttribute("aria-pressed",complete);
+  saveLocal();
+  updateDraftVolume();
+}
+
+function setLoadMode(key,value) {
+  state.loadModes[key] = value;
+  saveLocal();
+  updateDraftVolume();
+}
+
+function updateDraftVolume() {
+  const label = document.getElementById("workout-volume");
+  if (!label) return;
+  const details = model.workoutSnapshot(PROGRAM[state.currentTab].exercises,state);
+  const total = model.workoutVolume(details);
+  const completed = details.reduce((sum,item) => sum + item.sets.filter((set) => set.completed).length,0);
+  label.textContent = completed + " serie completate" + (total.counted ? " · Volume " + formatKg(total.kg) : "") +
+    (total.counted && total.missing ? " (parziale)" : "");
 }
 
 function setActual(key, index, value) {
@@ -193,12 +335,14 @@ async function flushWorkoutQueue() {
   finally { flushing = null; }
 }
 
-function clearWorkout(day) {
+function clearWorkout(day, savedSession = false) {
   for (const exercise of PROGRAM[day].exercises) {
     const keys = [exercise.id, ...model.exerciseGroups(exercise).map((group) => group.key)];
     for (const key of keys) {
       delete state.done[key];
       delete state.actualSets[key];
+      delete state.seriesInputs[key];
+      if (savedSession) delete state.loads[key];
     }
     delete state.skipped[exercise.id];
   }
@@ -209,6 +353,17 @@ async function fineSeduta() {
   const day = state.currentTab;
   if (!currentUser || !PROGRAM[day] || day === "mob") return;
   if (!state.drafts[day]) { setStatus("Segna almeno una serie o inserisci un carico per iniziare"); return; }
+  const groups = PROGRAM[day].exercises.filter((exercise) => !state.skipped[exercise.id]).flatMap(model.exerciseGroups);
+  for (const group of groups) {
+    if (model.isTimed(group.prescription)) continue;
+    for (const input of (state.seriesInputs[group.key] || []).slice(0,group.count)) {
+      if ((input?.kg?.trim() && model.readWeight(input.kg)===null) ||
+          (input?.reps?.trim() && model.readReps(input.reps)===null)) {
+        setStatus("Controlla kg e ripetizioni per " + group.name);
+        return;
+      }
+    }
+  }
   const detail = model.workoutSnapshot(PROGRAM[day].exercises, state);
   const counted = detail.filter((item) => !item.skipped).flatMap((item) => item.sets);
   const row = {
@@ -224,14 +379,14 @@ async function fineSeduta() {
     return;
   }
   if (saved) {
-    clearWorkout(day);
+    clearWorkout(day, true);
     saveLocal();
     renderMain();
   }
   setStatus("Seduta in attesa di sincronizzazione");
   await flushWorkoutQueue();
   if (!state.pending.some((item) => item.client_session_id === row.client_session_id)) {
-    if (!saved && state.drafts[day] === row.started_at) { clearWorkout(day); saveLocal(); renderMain(); }
+    if (!saved && state.drafts[day] === row.started_at) { clearWorkout(day,true); saveLocal(); renderMain(); }
     setStatus("Seduta salvata in Supabase");
   }
 }

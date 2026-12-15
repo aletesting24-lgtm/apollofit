@@ -31,13 +31,84 @@ export function workoutSnapshot(exercises, state) {
       name: group.name,
       load: state.loads[group.key] || "",
       prescription: group.prescription,
+      weight_mode: state.loadModes?.[group.key] === "per_hand" ? "per_hand" : "total",
       skipped,
-      sets: Array.from({ length: group.count }, (_, index) => ({
-        completed: !skipped && Boolean(state.done[group.key]?.[index]),
-        actual: state.actualSets?.[group.key]?.[index] || "",
-      })),
+      sets: Array.from({ length: group.count }, (_, index) => {
+        const inputs = state.seriesInputs?.[group.key]?.[index];
+        const timed = isTimed(group.prescription);
+        return {
+          completed: !skipped && isCompleted(state, group.key, index, timed),
+          actual: state.actualSets?.[group.key]?.[index] || "",
+          kg: timed ? null : readWeight(inputs?.kg),
+          reps: timed ? null : readReps(inputs?.reps),
+        };
+      }),
     };
   }));
+}
+
+export function isTimed(prescription) {
+  return /\d\s*(?:s|sec|min|m)\b/i.test(prescription || "");
+}
+
+export function readWeight(value) {
+  const raw = String(value ?? "").trim();
+  return /^\d{1,4}(?:[.,]\d{1,2})?$/.test(raw) ? Number(raw.replace(",", ".")) : null;
+}
+
+export function readReps(value) {
+  const raw = String(value ?? "").trim();
+  return /^\d{1,3}$/.test(raw) && Number(raw) > 0 ? Number(raw) : null;
+}
+
+export function isCompleted(state, key, index, timed) {
+  const marked = state.done[key]?.[index];
+  if (typeof marked === "boolean") return marked;
+  const inputs = state.seriesInputs?.[key]?.[index];
+  return !timed && readWeight(inputs?.kg) !== null && readReps(inputs?.reps) !== null;
+}
+
+export function workoutVolume(details) {
+  const result = { kg: 0, counted: 0, missing: 0 };
+  for (const detail of details || []) {
+    if (detail.skipped || isTimed(detail.prescription)) continue;
+    for (const set of detail.sets || []) {
+      if (!set.completed) continue;
+      const kg = readWeight(set.kg), reps = readReps(set.reps);
+      if (kg === null || reps === null) {
+        result.missing++;
+        continue;
+      }
+      result.kg += Math.round(kg * 100) * reps * (detail.weight_mode === "per_hand" ? 2 : 1);
+      result.counted++;
+    }
+  }
+  result.kg /= 100;
+  return result;
+}
+
+export function lastExerciseEntries(sessions) {
+  const byExercise = new Map();
+  const normalize = (name) => String(name || "").trim().toLowerCase();
+  for (const session of sessions) {
+    for (const detail of session.details || []) {
+      if (detail.skipped || !detail.name) continue;
+      const key = normalize(detail.name);
+      const recent = byExercise.get(key) || {};
+      const notes = detail.load?.trim();
+      const lastSet = (detail.sets || []).findLast((set) => set.completed && readWeight(set.kg) !== null);
+      const legacy = !lastSet && notes?.match(/^(\d{1,4}(?:[.,]\d{1,2})?)\s*kg$/i);
+      if (!recent.weight && (lastSet || legacy)) {
+        recent.weight = {
+          kg: lastSet ? readWeight(lastSet.kg) : readWeight(legacy[1]),
+          reps: lastSet ? readReps(lastSet.reps) : null, mode: detail.weight_mode, date: session.date, legacy: Boolean(legacy),
+        };
+      }
+      if (!recent.notes && notes) recent.notes = { text: notes, date: session.date };
+      if (recent.weight || recent.notes) byExercise.set(key, recent);
+    }
+  }
+  return byExercise;
 }
 
 export function recoveryAfter(sessionEnd, days, timeZone) {
