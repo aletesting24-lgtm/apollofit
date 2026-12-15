@@ -1,0 +1,41 @@
+const CACHE = "apollofit-shell-v1";
+const FILES = ["/", "/app-config.js", "/apollo-runtime.js", "/workout-model.mjs", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
+const SUPABASE_LIBRARY = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.90.1/dist/umd/supabase.js";
+
+self.addEventListener("install", (event) => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await cache.addAll(FILES);
+    const library = await fetch(SUPABASE_LIBRARY, { mode: "cors", cache: "reload" }).catch(() => null);
+    if (library?.ok) await cache.put(SUPABASE_LIBRARY, library);
+  })());
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith("apollofit-shell-") && key !== CACHE) await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  const url = new URL(request.url);
+  const cachedAsset = request.url === SUPABASE_LIBRARY
+    || (url.origin === self.location.origin && FILES.includes(url.pathname) && !url.search);
+  if (request.method !== "GET" || !cachedAsset) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const response = await fetch(request);
+      if (response.ok) await cache.put(request, response.clone());
+      return response;
+    } catch (error) {
+      const stored = await cache.match(request);
+      if (stored) return stored;
+      throw error;
+    }
+  })());
+});

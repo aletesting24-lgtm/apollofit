@@ -5,9 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#0b1220">
 <title>ApolloFit</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onerror="window.__supabaseCdnFailed=true"></script>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<script src="/app-config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.90.1/dist/umd/supabase.js" crossorigin="anonymous" onerror="window.__supabaseCdnFailed=true"></script>
 <style>
 :root{--bg:#0b1220;--card:#111a2e;--card2:#1a2540;--text:#e8eef9;--muted:#8fa3c4;--accent:#4ade80;--accent2:#38bdf8;--warn:#fbbf24;--danger:#f87171;--border:#24314e;--purple:#a78bfa}
+.workout-group{margin-top:14px}.set-entry{display:grid;justify-items:center;gap:6px}.set-entry input{width:63px;font:inherit;padding:5px;color:var(--text);background:var(--card2);border:1px solid var(--border);border-radius:8px;text-align:center}.compact-note{color:var(--muted);font-size:.875rem}.recovery-session summary{cursor:pointer;padding:7px 0}.recovery-session li{margin:.35em 0;overflow-wrap:anywhere}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;min-height:100vh;max-width:100vw}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0b1220;color:#e8eef9;font-size:16px;line-height:1.5;padding-bottom:100px;overflow-x:clip}
@@ -216,7 +220,7 @@ main{padding:14px 14px 20px;max-width:720px;margin:0 auto}
     <p>Crea progetto su supabase.com, esegui lo script SQL.</p>
     <h3 style="margin-top:14px">2. Chiavi API</h3>
     <div class="field"><label>Project URL</label><input type="url" id="setup-url" placeholder="https://xxx.supabase.co" /></div>
-    <div class="field"><label>Anon public key</label><textarea id="setup-key" placeholder="eyJ..." style="min-height:80px"></textarea></div>
+    <div class="field"><label for="setup-key">Chiave pubblicabile Supabase</label><textarea id="setup-key" placeholder="sb_publishable_..." style="min-height:80px" autocomplete="off"></textarea></div>
     <button class="btn primary" onclick="saveSetup()" style="width:100%">Salva e Connetti</button>
     <div id="setup-status" class="status-line"></div>
   </div>
@@ -225,7 +229,6 @@ main{padding:14px 14px 20px;max-width:720px;margin:0 auto}
 <div id="login-screen" class="login-screen" style="display:none">
   <h1>ApolloFit</h1>
   <div class="subtitle">Snowboard · Forza · Alimentazione · Coach</div>
-  <div class="tab-buttons"><button id="tab-login" class="active" onclick="switchAuthTab('login')">Accedi</button><button id="tab-signup" onclick="switchAuthTab('signup')">Registrati</button></div>
   <div class="field"><label>Email</label><input type="email" id="auth-email" placeholder="tua@email.com" autocomplete="email" /></div>
   <div class="field"><label>Password</label><input type="password" id="auth-password" placeholder="Almeno 6 caratteri" autocomplete="current-password" /></div>
   <button class="btn primary" id="auth-submit" onclick="submitAuth()" style="width:100%">Accedi</button>
@@ -246,10 +249,11 @@ main{padding:14px 14px 20px;max-width:720px;margin:0 auto}
   <div class="footer-bar"><button onclick="resetDay()">Nuovo</button><button class="primary" onclick="fineSeduta()">Fine seduta</button></div>
 </div>
 
+<script src="/apollo-runtime.js"></script>
 <script>
 "use strict";
 var CONFIG_KEY = "jdt_v8_supabase_config";
-var sb = null, currentUser = null, authMode = "login", appEntered = false;
+var sb = null, currentUser = null, appEntered = false;
 
 window.onerror = function(m,u,l){var b=document.getElementById("global-error"),e=document.getElementById("global-error-msg");if(b&&e){e.textContent=m+" (riga "+l+")";b.style.display="block"}console.error(m,u,l);return false};
 
@@ -310,14 +314,35 @@ var PROGRAM = {
 
 var TABS = [
   {id:"warm",label:"Attivazione"},{id:"A",label:"A - Squat"},{id:"B",label:"B - Stacco"},{id:"C",label:"C - Potenza"},
-  {id:"cool",label:"Cool down"},{id:"mob",label:"Mobilita"},{id:"forma",label:"Forma"},{id:"coach",label:"Coach"},{id:"data",label:"Dati"},{id:"food",label:"Cibo"}
+    {id:"cool",label:"Cool down"},{id:"mob",label:"Mobilità"},{id:"forma",label:"Forma"},{id:"recupero",label:"Recupero"},{id:"coach",label:"Coach"},{id:"data",label:"Dati"},{id:"food",label:"Cibo"}
 ];
 
-var LOCAL_KEY = "jdt_v8_state";
-var state = {currentTab:"warm",loads:{},skipped:{},done:{},checks:{},history:[],food:{},garminActivities:[],hrv:{},userSettings:{maxHR:190},chat:[]};
+var model, localKey, flushing, syncingGarmin;
+var timeZone = window.APOLLOFIT_CONFIG?.timeZone || "Europe/Rome";
+function emptyState(){
+  return {currentTab:"warm",loads:{},skipped:{},done:{},actualSets:{},drafts:{},pending:[],checks:{},
+    history:[],food:{},garminActivities:[],garminRows:[],dailyHealth:[],garminStatus:null,hrv:{},userSettings:{maxHR:190},chat:[]};
+}
+var state = emptyState();
 
-function saveLocal(){try{localStorage.setItem(LOCAL_KEY,JSON.stringify(state))}catch(e){}}
-function loadLocal(){try{var raw=localStorage.getItem(LOCAL_KEY);if(raw)state=Object.assign(state,JSON.parse(raw))}catch(e){}}
+function saveLocal(){
+  try{if(localKey)localStorage.setItem(localKey,JSON.stringify(state));return Boolean(localKey)}catch(e){return false}
+}
+function loadLocal(){
+  state=emptyState();
+  try{var raw=localStorage.getItem(localKey);if(raw)state=Object.assign(state,JSON.parse(raw))}catch(e){}
+}
+function publicSupabaseKey(key){
+  if(/^sb_publishable_[\w-]+$/.test(key))return true;
+  try{return JSON.parse(atob(key.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))).role==="anon"}catch(e){return false}
+}
+function appConfig(){
+  var packaged=window.APOLLOFIT_CONFIG;
+  var config=packaged?.supabaseUrl && packaged?.supabasePublishableKey
+    ? {url:packaged.supabaseUrl,key:packaged.supabasePublishableKey} : getSupabaseConfig();
+  return config && publicSupabaseKey(config.key) && (!packaged?.supabaseUrl || config.url===packaged.supabaseUrl) ? config : null;
+}
+function activeAccountKey(){return "apollofit-account:" + sb.supabaseUrl}
 
 function showScreen(name){
   document.getElementById("setup-screen").style.display=name==="setup"?"flex":"none";
@@ -330,72 +355,162 @@ function initSupabaseClient(url,key){
   sb=window.supabase.createClient(url,key);return true;
 }
 
-async function ensureSession(ms){ms=ms||5000;var start=Date.now();while(Date.now()-start<ms){try{var s=await sb.auth.getSession();if(s.data&&s.data.session&&s.data.session.access_token)return true}catch(e){}await new Promise(function(r){setTimeout(r,250)})}return false}
-
 async function enterApp(user){
   if(appEntered) return; appEntered=true; currentUser=user;
+  localKey="apollofit-user:" + sb.supabaseUrl + ":" + user.id;
+  loadLocal();
+  try{localStorage.setItem(activeAccountKey(),JSON.stringify({id:user.id,email:user.email}))}catch(e){}
   showScreen("app");
   document.getElementById("user-email").textContent=currentUser.email||"utente";
-  renderTabs();
-  var ready=await ensureSession(5000);
-  if(!ready){document.getElementById("main").innerHTML='<div class="card-box" style="margin:20px"><h3>Sessione non attiva</h3><p>Email non confermata o progetto in pausa.</p><button class="btn" onclick="signOut()">Disconnetti</button></div>';return}
-  await loadAllDataFromSupabase();renderMain();
+  renderTabs();renderMain();
+  if(navigator.onLine)await refreshAppData();
+  else setStatus(state.pending.length ? "Sedute in attesa di sincronizzazione" : "Offline");
 }
 
 async function bootstrap(){
-  loadLocal();
-  var config=getSupabaseConfig();if(!config){showScreen("setup");return}
+  model=await import("/workout-model.mjs");
+  var config=appConfig();
+  if(!config){
+    var setupUrl=document.getElementById("setup-url");
+    if(window.APOLLOFIT_CONFIG?.supabaseUrl){setupUrl.value=window.APOLLOFIT_CONFIG.supabaseUrl;setupUrl.readOnly=true}
+    showScreen("setup");return;
+  }
   try{await waitForSupabaseLib(8000)}catch(e){document.body.innerHTML='<div class="error-box"><strong>Errore:</strong><br>'+e.message+'</div>';return}
   if(!initSupabaseClient(config.url,config.key)){showScreen("setup");return}
+  if(!navigator.onLine){
+    try{var cached=JSON.parse(localStorage.getItem(activeAccountKey()));if(cached?.id){await enterApp(cached);return}}catch(e){}
+  }
   try{var s=await sb.auth.getSession();if(s.data&&s.data.session&&s.data.session.user){await enterApp(s.data.session.user)}else{showScreen("login")}}catch(e){showScreen("login")}
 }
 
-function saveSetup(){
+async function saveSetup(){
   var u=document.getElementById("setup-url").value.trim(),k=document.getElementById("setup-key").value.trim(),st=document.getElementById("setup-status");
   if(!u||!k){st.textContent="Compila entrambi.";st.className="status-line err";return}
-  if(u.indexOf("https://")!==0){st.textContent="URL deve iniziare con https://";st.className="status-line err";return}
-  if(u.slice(-1)==="/")u=u.slice(0,-1);
-  setSupabaseConfig(u,k);
-  if(!initSupabaseClient(u,k)){st.textContent="createClient fallito.";st.className="status-line err";return}
+  try{
+    var url=new URL(u);
+    if(url.protocol!=="https:"||!url.hostname.endsWith(".supabase.co")||url.pathname!=="/"||url.search||url.hash||url.username||url.password)throw new Error();
+    u=url.origin;
+  }catch(e){st.textContent="Inserisci l’URL del progetto Supabase.";st.className="status-line err";return}
+  if(!publicSupabaseKey(k)){st.textContent="Usa una chiave pubblicabile o anon.";st.className="status-line err";return}
+  try{
+    await waitForSupabaseLib(8000);
+    if(!initSupabaseClient(u,k))throw new Error("Client Supabase non disponibile.");
+    setSupabaseConfig(u,k);
+  }catch(e){st.textContent=e.message;st.className="status-line err";return}
   showScreen("login");
 }
-
-function resetSetup(){if(!confirm("Cancellare configurazione?"))return;try{if(sb)sb.auth.signOut()}catch(e){}clearSupabaseConfig();appEntered=false;currentUser=null;showScreen("setup")}
-
-function switchAuthTab(m){authMode=m;document.getElementById("tab-login").className=m==="login"?"active":"";document.getElementById("tab-signup").className=m==="signup"?"active":"";document.getElementById("auth-submit").textContent=m==="login"?"Accedi":"Registrati";var s=document.getElementById("auth-status");s.textContent="";s.className="status-line"}
 
 async function submitAuth(){
   var email=document.getElementById("auth-email").value.trim(),pass=document.getElementById("auth-password").value,status=document.getElementById("auth-status");
   if(!email||!pass){status.textContent="Inserisci email e password.";status.className="status-line err";return}
   if(pass.length<6){status.textContent="Password almeno 6 caratteri.";status.className="status-line err";return}
   if(!sb){status.textContent="Client non pronto.";status.className="status-line err";return}
-  status.textContent=authMode==="login"?"Accesso...":"Registrazione...";status.className="status-line warn";
+  status.textContent="Accesso...";status.className="status-line warn";
   try{
-    var r;
-    if(authMode==="login")r=await sb.auth.signInWithPassword({email:email,password:pass});
-    else r=await sb.auth.signUp({email:email,password:pass});
+    var r=await sb.auth.signInWithPassword({email:email,password:pass});
     if(r.error){status.textContent="Errore: "+r.error.message;status.className="status-line err";return}
     if(!r.data||!r.data.session){status.textContent="Email non confermata.";status.className="status-line warn";return}
     status.textContent="Login OK...";status.className="status-line ok";
-    await new Promise(function(res){setTimeout(res,300)});
+    document.getElementById("auth-password").value="";
     await enterApp(r.data.session.user);
   }catch(e){status.textContent="Errore: "+e.message;status.className="status-line err";appEntered=false}
 }
 
-async function signOut(){if(!confirm("Disconnetterti?"))return;try{if(sb)await sb.auth.signOut()}catch(e){}appEntered=false;currentUser=null;showScreen("login")}
+async function signOut(){
+  if(!confirm("Disconnetterti?"))return;
+  if(flushing||syncingGarmin){setStatus("Attendi la fine della sincronizzazione");return}
+  if(!navigator.onLine){setStatus("Per disconnetterti serve una connessione");return}
+  var result=await sb.auth.signOut({scope:"local"}).catch((error)=>({error}));
+  if(result.error){setStatus("Disconnessione non riuscita");return}
+  localStorage.removeItem(activeAccountKey());
+  appEntered=false;currentUser=null;localKey=null;state=emptyState();
+  clearInterval(timerInterval);
+  document.getElementById("timer").className="";
+  showScreen("login");
+}
 
 async function loadAllDataFromSupabase(){
-  if(!sb||!currentUser)return;var userId=currentUser.id;
-  try{
-    var pr=await sb.from("profiles").select("*").eq("id",userId).maybeSingle();
-    if(!pr.error&&pr.data){if(pr.data.hrv_baseline)state.hrv.baseline=pr.data.hrv_baseline;if(pr.data.max_hr)state.userSettings.maxHR=pr.data.max_hr}
-    else if(!pr.error)await sb.from("profiles").insert({id:userId,hrv_baseline:65,max_hr:190});
-  }catch(e){}
-  try{var ar=await sb.from("activities").select("*").order("activity_date",{ascending:false});if(!ar.error)state.garminActivities=(ar.data||[]).map(function(a){return{type:a.activity_type,date:new Date(a.activity_date).getTime(),duration:a.duration,avgHR:a.avg_hr,calories:a.calories}})}catch(e){}
-  try{var hr=await sb.from("health_metrics").select("*").order("log_date",{ascending:false}).limit(30);if(!hr.error&&hr.data){if(hr.data[0]){state.hrv.current=hr.data[0].hrv;state.hrv.rhr=hr.data[0].resting_hr;state.hrv.sleep=hr.data[0].sleep_hours}}}catch(e){}
-  try{var fr=await sb.from("food_log").select("*");if(!fr.error&&fr.data){state.food={};fr.data.forEach(function(f){if(!state.food[f.log_date])state.food[f.log_date]={weight:"",meals:{colazione:{kcal:"",prot:""},pranzo:{kcal:"",prot:""},cena:{kcal:"",prot:""},spuntini:{kcal:"",prot:""}},notes:""};if(state.food[f.log_date].meals[f.meal_type]){if(f.calories!==null)state.food[f.log_date].meals[f.meal_type].kcal=f.calories;if(f.protein!==null)state.food[f.log_date].meals[f.meal_type].prot=f.protein}if(f.notes)state.food[f.log_date].notes=f.notes})}}catch(e){}
-  try{var ws=await sb.from("workout_sessions").select("*").order("session_date",{ascending:false});if(!ws.error&&ws.data)state.history=ws.data.map(function(w){return{date:w.session_date,day:w.workout_day,title:"Giorno "+w.workout_day,doneSets:w.completed_sets,totalSets:w.total_sets}})}catch(e){}
-  saveLocal();setStatus("Sync OK");
+  if(!sb||!currentUser)return;
+  var account=currentUser.id;
+  var queries=[
+    ["profilo",sb.from("profiles").select("*").eq("id",account).maybeSingle()],
+    ["attività CSV",sb.from("activities").select("*").eq("user_id",account).order("activity_date",{ascending:false}).limit(300)],
+    ["misure manuali",sb.from("health_metrics").select("*").eq("user_id",account).order("log_date",{ascending:false}).limit(7)],
+    ["diario cibo",sb.from("food_log").select("*").eq("user_id",account)],
+    ["sedute",sb.from("workout_sessions").select("*").eq("user_id",account).order("session_date",{ascending:false}).limit(100)],
+    ["attività Garmin",sb.from("garmin_activities").select("*").eq("user_id",account).order("started_at",{ascending:false}).limit(300)],
+    ["misure Garmin",sb.from("garmin_daily_health").select("*").eq("user_id",account).order("log_date",{ascending:false}).limit(120)],
+    ["stato Garmin",sb.from("garmin_sync_state").select("last_attempt_at,last_success_at,last_error,activity_count,health_day_count").eq("user_id",account).maybeSingle()],
+  ];
+  var results=await Promise.allSettled(queries.map((query)=>query[1]));
+  if(currentUser?.id!==account)return;
+  var missing=[];
+  var data=results.map((result,index)=>{
+    if(result.status==="fulfilled"&&!result.value.error)return result.value.data;
+    missing.push(queries[index][0]);return undefined;
+  });
+  var [profile,legacy,manual,food,sessions,garmin,health,syncStatus]=data;
+  if(profile){
+    state.hrv.baseline=profile.hrv_baseline;
+    state.userSettings.maxHR=profile.max_hr||190;
+  }
+  if(garmin)state.garminRows=garmin;
+  if(legacy)state.legacyActivities=legacy;
+  if(garmin||legacy)refreshActivityList();
+  if(health)state.dailyHealth=health;
+  if(manual)state.manualHealth=manual;
+  if(manual||health){
+    var oldest=model.localDay(Date.now(),timeZone,-2);
+    var latest=(state.manualHealth||[]).find((row)=>row.log_date>=oldest);
+    var recent=state.dailyHealth.find((row)=>row.log_date>=oldest);
+    state.hrv.current=recent?.overnight_hrv??latest?.hrv??null;
+    state.hrv.rhr=recent?.resting_hr??latest?.resting_hr??null;
+    state.hrv.sleep=recent?.sleep_minutes!=null?Math.round(recent.sleep_minutes/6)/10:latest?.sleep_hours??null;
+  }
+  if(food){
+    state.food={};
+    food.forEach((entry)=>{
+      var day=getFoodDay(entry.log_date);
+      if(day.meals[entry.meal_type]){
+        day.meals[entry.meal_type].kcal=entry.calories??"";
+        day.meals[entry.meal_type].prot=entry.protein??"";
+      }
+      if(entry.notes)day.notes=entry.notes;
+    });
+    if(profile?.weight!=null)getFoodDay(todayKey()).weight=profile.weight;
+  }
+  if(sessions)state.history=sessions.map(sessionForDisplay);
+  if(syncStatus!==undefined)state.garminStatus=syncStatus;
+  saveLocal();
+  setStatus(state.pending.length?"Sedute in attesa di sincronizzazione":missing.length?"Dati non aggiornati: "+missing.join(", "):"Dati aggiornati");
+}
+
+function refreshActivityList(){
+  var imported=state.garminRows.map((row)=>({
+    type:row.activity_type,date:Date.parse(row.started_at),duration:row.duration_seconds/60,avgHR:row.average_hr,calories:row.calories,
+  }));
+  var older=(state.legacyActivities||[]).map((row)=>({
+    type:row.activity_type,date:Date.parse(row.activity_date),duration:row.duration,avgHR:row.avg_hr,calories:row.calories,
+  })).filter((row)=>!imported.some((item)=>item.date===row.date&&normalizeType(item.type)===normalizeType(row.type)));
+  state.garminActivities=imported.concat(older).sort((a,b)=>b.date-a.date);
+}
+
+function sessionForDisplay(row){
+  return {id:row.client_session_id,date:row.session_date,startedAt:row.started_at,day:row.workout_day,
+    title:PROGRAM[row.workout_day]?.title||"Seduta",doneSets:row.completed_sets,totalSets:row.total_sets,details:row.exercise_details};
+}
+
+var refreshing;
+async function refreshAppData(){
+  if(refreshing)return refreshing;
+  if(!currentUser||!navigator.onLine)return;
+  refreshing=(async()=>{
+    await flushWorkoutQueue();
+    await loadAllDataFromSupabase();
+    if(currentUser&&["data","recupero","forma","coach"].includes(state.currentTab))renderMain();
+  })();
+  try{await refreshing}catch(e){setStatus("Dati non aggiornati. Riprova quando torna la connessione.")}
+  finally{refreshing=null}
 }
 
 function setStatus(t){var el=document.getElementById("status");if(el)el.textContent=t}
@@ -410,10 +525,12 @@ function go(id){
 
 function renderMain(){
   var day=PROGRAM[state.currentTab],main=document.getElementById("main");
+  document.querySelector(".footer-bar").style.display=day&&state.currentTab!=="mob"?"":"none";
   if(state.currentTab==="data"){renderData(main);return}
   if(state.currentTab==="food"){renderFood(main);return}
   if(state.currentTab==="forma"){renderForma(main);return}
   if(state.currentTab==="coach"){renderCoach(main);return}
+  if(state.currentTab==="recupero"){renderRecovery(main);return}
   if(!day){main.innerHTML="<p>Errore</p>";return}
   if(state.currentTab==="mob"){renderMobility(day,main);return}
   renderWorkout(day,main);
@@ -421,19 +538,26 @@ function renderMain(){
 
 function renderWorkout(day,main){
   var exs=day.exercises,total=exs.length,skipped=0,doneSets=0;
-  exs.forEach(function(e){if(state.skipped[e.id])skipped++;else{var d=state.done[e.id]||[];var n=d.filter(Boolean).length;var m=e.meta.match(/^(\d+)x/);var mx=m?parseInt(m[1]):0;doneSets+=Math.min(n,mx)}});
+  exs.forEach(function(e){if(state.skipped[e.id])skipped++;else model.exerciseGroups(e).forEach((group)=>{doneSets+=(state.done[group.key]||[]).slice(0,group.count).filter(Boolean).length})});
   var pt=(skipped>0?(total-skipped)+"/"+total:total+" esercizi")+" - "+doneSets+" serie";
   var h='<div class="day-head"><h2>'+day.title+'</h2><div class="meta">'+day.subtitle+'</div><div class="progress">'+pt+'</div></div>';
   exs.forEach(function(ex){
-    var skipCls=state.skipped[ex.id]?"skipped":"",doneArr=state.done[ex.id]||[],anyDone=doneArr.some(Boolean),doneCls=anyDone?"done":"";
-    var setCount=parseInt((ex.meta.match(/^(\d+)x/)||[0,0])[1])||0;
+    var groups=model.exerciseGroups(ex);
+    var skipCls=state.skipped[ex.id]?"skipped":"",doneCls=groups.some((group)=>(state.done[group.key]||[]).some(Boolean))?"done":"";
     var recMatch=ex.meta.match(/rec (\d+)s/),recSec=recMatch?parseInt(recMatch[1]):0;
-    var dots="";for(var i=0;i<setCount;i++)dots+='<button class="dot '+(doneArr[i]?'on':'')+'" onclick="toggleSet(\''+ex.id+'\','+i+')">'+(i+1)+'</button>';
     var mt=(ex.muscles||[]).map(function(m){return '<span class="muscle-tag">'+m+'</span>'}).join("");
     h+='<div class="ex '+doneCls+' '+skipCls+'"><div class="ex-head"><div style="flex:1"><div class="ex-name">'+ex.name+'</div><div class="ex-meta">'+formatMeta(ex.meta)+'</div></div>';
     h+='<button class="skip-btn '+(state.skipped[ex.id]?'on':'')+'" onclick="toggleSkip(\''+ex.id+'\')">'+(state.skipped[ex.id]?'X':'O')+'</button></div>';
-    h+='<div class="series">'+dots+'</div><div class="ex-actions"><button onclick="toggleTech(\''+ex.id+'\')">Tecnica</button><button class="muscle-btn" onclick="toggleMuscles(\''+ex.id+'\')">Muscoli</button><button onclick="manualTimer('+recSec+')">Timer '+(recSec>0?recSec+'s':'-')+'</button></div>';
-    h+='<input class="load-input" placeholder="Carico / note" value="'+escapeHtml(state.loads[ex.id]||"")+'" onchange="setLoad(\''+ex.id+'\',this.value)" />';
+    groups.forEach((group)=>{
+      var done=state.done[group.key]||[], actual=state.actualSets[group.key]||[];
+      h+='<div class="workout-group">'+(groups.length>1?'<p>'+escapeHtml(group.name)+' · '+escapeHtml(group.prescription)+'</p>':'')+'<div class="series">';
+      for(var i=0;i<group.count;i++){
+        h+='<div class="set-entry"><button class="dot '+(done[i]?'on':'')+'" aria-pressed="'+Boolean(done[i])+'" aria-label="Serie '+(i+1)+'" onclick="toggleSet(\''+group.key+'\','+i+','+recSec+')">'+(i+1)+'</button>'+
+          '<input placeholder="Rip./s" aria-label="Ripetizioni o secondi della serie '+(i+1)+'" maxlength="20" value="'+escapeHtml(actual[i]||"")+'" onchange="setActual(\''+group.key+'\','+i+',this.value)"></div>';
+      }
+      h+='</div><input class="load-input" placeholder="Carico / note" aria-label="Carico o note" maxlength="400" value="'+escapeHtml(state.loads[group.key]||"")+'" onchange="setLoad(\''+group.key+'\',this.value)"></div>';
+    });
+    h+='<div class="ex-actions"><button onclick="toggleTech(\''+ex.id+'\')">Tecnica</button><button class="muscle-btn" onclick="toggleMuscles(\''+ex.id+'\')">Muscoli</button><button onclick="manualTimer('+recSec+')">Timer '+(recSec>0?recSec+'s':'-')+'</button></div>';
     h+='<div class="tech-content" id="tech-'+ex.id+'"><p><strong>Resp:</strong> '+ex.breathe+'</p><p><strong>Postura:</strong> '+ex.posture+'</p><p><strong>Note:</strong> '+ex.note+'</p></div>';
     h+='<div class="muscle-content" id="muscles-'+ex.id+'"><p><strong>Muscoli:</strong></p><div class="muscle-tags">'+mt+'</div><p><strong>Obiettivo:</strong> '+ex.goal+'</p></div></div>';
   });
@@ -447,10 +571,11 @@ function renderMobility(day,main){
 }
 
 function trimpOf(a){return (a.duration||0)*Math.pow((a.avgHR||100)/100,2)}
-function computeACWR(acts){var now=Date.now(),acute=0,chronic28=0;acts.forEach(function(a){if(!a.date)return;var d=(now-a.date)/86400000,t=trimpOf(a);if(d<=7)acute+=t;if(d<=28)chronic28+=t});var chronic=chronic28/4;var ratio=chronic>0?acute/chronic:0;return{acute:acute,chronic:chronic,ratio:ratio}}
+function computeACWR(acts){var now=Date.now(),acute=0,chronic28=0;acts.forEach(function(a){if(!a.date)return;var d=(now-a.date)/86400000,t=trimpOf(a);if(d<0)return;if(d<=7)acute+=t;if(d<=28)chronic28+=t});var chronic=chronic28/4;var ratio=chronic>0?acute/chronic:0;return{acute:acute,chronic:chronic,ratio:ratio}}
 function computeMonotony(acts){var now=Date.now(),daily=[0,0,0,0,0,0,0];acts.forEach(function(a){if(!a.date)return;var d=Math.floor((now-a.date)/86400000);if(d>=0&&d<7)daily[d]+=trimpOf(a)});var mean=daily.reduce(function(s,x){return s+x},0)/7;var variance=daily.reduce(function(s,x){return s+Math.pow(x-mean,2)},0)/7;var sd=Math.sqrt(variance);var mono=sd>0?mean/sd:0;return{mean:mean,sd:sd,monotony:mono,strain:mean*7*mono,daily:daily}}
 function computeReadiness(acts){
   var score=100,factors=[];var hrv=state.hrv.current||0,base=state.hrv.baseline||65;
+  if(!hrv||!state.hrv.sleep||!state.hrv.baseline||!acts.some((activity)=>activity.date<=Date.now()-28*86400000))return{score:null,factors:[]};
   if(hrv){var r=hrv/base;if(r<0.85){score-=20;factors.push({n:"HRV basso",i:-20})}else if(r<0.95){score-=10;factors.push({n:"HRV sotto media",i:-10})}}
   var sleep=state.hrv.sleep||0;if(sleep){if(sleep<6){score-=20;factors.push({n:"Sonno <6h",i:-20})}else if(sleep<7){score-=10;factors.push({n:"Sonno <7h",i:-10})}}
   var acwr=computeACWR(acts);if(acwr.ratio>0){if(acwr.ratio>1.5){score-=25;factors.push({n:"Carico acuto alto",i:-25})}else if(acwr.ratio>1.3){score-=10;factors.push({n:"Carico in crescita",i:-10})}else if(acwr.ratio<0.8){score-=5;factors.push({n:"Carico basso",i:-5})}}
@@ -460,7 +585,7 @@ function computeReadiness(acts){
 }
 function computeIntensityZones(acts){var maxHR=state.userSettings.maxHR||190,z={low:0,mid:0,high:0};acts.forEach(function(a){if(!a.avgHR||!a.duration)return;var pct=a.avgHR/maxHR;if(pct<0.70)z.low+=a.duration;else if(pct<0.80)z.mid+=a.duration;else z.high+=a.duration});return z}
 function computeTypeDistribution(acts){var m={};acts.forEach(function(a){var t=normalizeType(a.type);if(!m[t])m[t]=0;m[t]+=a.duration||0});return m}
-function computeWorkRest(acts){var now=Date.now(),days={};acts.forEach(function(a){if(!a.date)return;var d=new Date(a.date);d.setHours(0,0,0,0);days[d.toISOString().slice(0,10)]=trimpOf(a)});var active=0,rest=0;for(var i=0;i<30;i++){var d=new Date(now-i*86400000);d.setHours(0,0,0,0);var k=d.toISOString().slice(0,10);if(days[k])active++;else rest++}return{active:active,rest:rest,total:30}}
+function computeWorkRest(acts){var now=Date.now(),days=new Set(acts.filter((a)=>a.date&&a.date<=now).map((a)=>model.localDay(a.date,timeZone)));var active=0;for(var i=0;i<30;i++){if(days.has(model.localDay(now,timeZone,-i)))active++}return{active:active,rest:30-active,total:30}}
 function computeWeeklyLoad(acts){var weeks=[0,0,0,0,0,0],now=Date.now();acts.forEach(function(a){if(!a.date)return;var d=Math.floor((now-a.date)/86400000);var w=Math.floor(d/7);if(w>=0&&w<6)weeks[5-w]+=trimpOf(a)});return weeks}
 function computeStrengthStats(acts){var now=Date.now(),w=0;acts.forEach(function(a){if(!a.date)return;var d=(now-a.date)/86400000;if(d<=7&&normalizeType(a.type)==="strength")w++});return{strengthPerWeek:w}}
 
@@ -469,22 +594,22 @@ function renderForma(main){
   var readiness=computeReadiness(acts);
   var acwr=computeACWR(acts);
   var mono=computeMonotony(acts);
-  var zones=computeIntensityZones(acts);
-  var types=computeTypeDistribution(acts);
+  var recent=acts.filter((a)=>a.date<=Date.now()&&a.date>=Date.now()-30*86400000);
+  var zones=computeIntensityZones(recent);
+  var types=computeTypeDistribution(recent);
   var wr=computeWorkRest(acts);
   var weekly=computeWeeklyLoad(acts);
   var strength=computeStrengthStats(acts);
 
   var statusLabel,statusColor,statusDesc;
-  if(readiness.score>=80){statusLabel="PRONTO";statusColor="#4ade80";statusDesc="Puoi spingere. RIR 1-2 sui fondamentali."}
-  else if(readiness.score>=60){statusLabel="MODERATO";statusColor="#fbbf24";statusDesc="Allenati ma ascolta i segnali. RIR 2-3."}
-  else{statusLabel="ATTENZIONE";statusColor="#f87171";statusDesc="Recupero insufficiente. Scarico o riposo."}
+  if(readiness.score===null){statusLabel="DATI INSUFFICIENTI";statusColor="#8fa3c4";statusDesc="Servono HRV recente, baseline personale, sonno e almeno 28 giorni di storico."}
+  else{statusLabel="STIMA APOLLOFIT";statusColor="#38bdf8";statusDesc="Punteggio orientativo dalle ultime misure e dal carico registrato."}
 
   var h='<div class="dash-header" style="border-color:'+statusColor+'">';
   h+='<div class="readiness-gauge"><svg width="100%" height="100%" viewBox="0 0 180 180"><circle cx="90" cy="90" r="75" fill="none" stroke="#1a2540" stroke-width="14"/>';
   var circ=2*Math.PI*75;var offset=circ*(1-readiness.score/100);
   h+='<circle cx="90" cy="90" r="75" fill="none" stroke="'+statusColor+'" stroke-width="14" stroke-linecap="round" stroke-dasharray="'+circ+'" stroke-dashoffset="'+offset+'"/></svg>';
-  h+='<div class="readiness-val" style="color:'+statusColor+'">'+readiness.score+'</div><div class="readiness-lbl">READINESS</div></div>';
+  h+='<div class="readiness-val" style="color:'+statusColor+'">'+(readiness.score??"—")+'</div><div class="readiness-lbl">READINESS</div></div>';
   h+='<div class="dash-badge" style="background:'+statusColor+';color:#0b1220">'+statusLabel+'</div>';
   h+='<div class="dash-desc">'+statusDesc+'</div></div>';
 
@@ -564,32 +689,12 @@ function rateValue(v,r){if(v<=0)return"unknown";if(v<r[0])return"below";if(v>r[1
 function analyzeActivity(a){var range=EXPECTED_RANGES[normalizeType(a.type)]||EXPECTED_RANGES.other;var sc=[rateValue(a.duration,range.dur),rateValue(a.avgHR,range.hr),rateValue(a.calories,range.cal)].filter(function(s){return s!=="unknown"});var ab=sc.filter(function(s){return s==="above"}).length,be=sc.filter(function(s){return s==="below"}).length,inl=sc.filter(function(s){return s==="inline"}).length;var o="inline";if(ab>be&&ab>=inl)o="above";else if(be>ab&&be>=inl)o="below";return{overall:o,range:range}}
 
 function generateAdvice(){
-  var acts=state.garminActivities||[];
-  var acwr=computeACWR(acts);
-  var mono=computeMonotony(acts);
-  var readiness=computeReadiness(acts);
-  var zones=computeIntensityZones(acts);
-  var wr=computeWorkRest(acts);
-  var strength=computeStrengthStats(acts);
-  var advices=[];
-  if(readiness.score<60){advices.push({level:"high",icon:"🚨",title:"Fai scarico o riposo",body:"Readiness "+readiness.score+"/100. "+(readiness.factors.length>0?"Cause: "+readiness.factors.map(function(f){return f.n}).join(", "):"")+". Riduci volume 40-50%, RIR 3, niente cedimento per 5-7 giorni."})}
-  else if(readiness.score>=80){advices.push({level:"ok",icon:"✅",title:"Puoi spingere",body:"Readiness "+readiness.score+"/100. Ultima serie dei fondamentali a RIR 1-2."})}
-  if(acwr.chronic>0){if(acwr.ratio>1.5){advices.push({level:"high",icon:"⚠️",title:"Carico acuto troppo alto",body:"ACWR "+acwr.ratio.toFixed(2)+" (sopra 1.5). Rischio infortuni. Mantieni i carichi ma dimezza i giri per 1 settimana."})}else if(acwr.ratio<0.8){advices.push({level:"med",icon:"📉",title:"Carico basso",body:"ACWR "+acwr.ratio.toFixed(2)+". Puoi aumentare volume del 20%."})}}
-  if(mono.monotony>2){advices.push({level:"high",icon:"🔁",title:"Monotonia alta",body:"Monotonia "+mono.monotony.toFixed(1)+". Alterna giorni facili (Z2) e intensi."})}
-  var hrv=state.hrv.current||0,base=state.hrv.baseline||65;
-  if(hrv && hrv<base-12){advices.push({level:"high",icon:"💓",title:"HRV sotto baseline",body:"HRV "+hrv+" ms vs baseline "+base+". Recupero insufficiente. Dormi 8h, +100-150 kcal."})}
-  else if(hrv && hrv<base-5){advices.push({level:"med",icon:"💓",title:"HRV in calo",body:"HRV "+hrv+" ms sotto baseline. Tieni RIR 2-3."})}
-  var sleep=state.hrv.sleep||0;
-  if(sleep && sleep<7){advices.push({level:"med",icon:"😴",title:"Sonno insufficiente",body:"Hai dormito "+sleep+"h. Sotto 7h il recupero cala. Punta a 8h."})}
-  if(strength.strengthPerWeek<2){advices.push({level:"med",icon:"💪",title:"Poche sedute di forza",body:"Solo "+strength.strengthPerWeek+" sedute di forza negli ultimi 7gg. Servono 2-3 per ipertrofia."})}
-  var totalZ=zones.low+zones.mid+zones.high;
-  if(totalZ>0){var lowPct=Math.round((zones.low/totalZ)*100);if(lowPct<50){advices.push({level:"med",icon:"🏃",title:"Poca base aerobica",body:"Solo "+lowPct+"% del tempo in Z2. Aggiungi 1 corsa facile 30-40 min."})}}
-  var wrPct=Math.round((wr.active/wr.total)*100);
-  if(wrPct>75){advices.push({level:"high",icon:"🛑",title:"Troppi giorni attivi",body:wr.active+"/30 giorni attivi ("+wrPct+"%). Almeno 1 giorno off completo a settimana."})}
-  if(acts.length===0){advices.push({level:"med",icon:"📊",title:"Nessun dato attivita",body:"Vai su Dati → Sincronizza Garmin."})}
-  return advices;
+  var report=[];
+  var readiness=computeReadiness(state.garminActivities);
+  if(readiness.score===null)report.push({level:"med",icon:"",title:"Dati di recupero incompleti",body:"Apri Recupero per vedere le misure già disponibili."});
+  if(state.garminStatus?.last_error)report.push({level:"med",icon:"",title:"Garmin da verificare",body:"Apri Dati per vedere l’esito dell’ultimo aggiornamento."});
+  return report;
 }
-
 function renderCoach(main){
   var acts=state.garminActivities||[];
   var advices=generateAdvice();
@@ -664,23 +769,10 @@ function renderCoach(main){
   setTimeout(function(){var cb=document.getElementById("chat-box");if(cb)cb.scrollTop=cb.scrollHeight},50);
 }
 
-function buildContextForAI(){
-  var acts=state.garminActivities||[];
-  var acwr=computeACWR(acts);
-  var mono=computeMonotony(acts);
-  var readiness=computeReadiness(acts);
-  var zones=computeIntensityZones(acts);
-  var strength=computeStrengthStats(acts);
-  var wr=computeWorkRest(acts);
-  var recentActs=acts.slice(0,10).map(function(a){return {date:new Date(a.date).toISOString().slice(0,10),type:normalizeType(a.type),duration:Math.round(a.duration||0),avgHR:Math.round(a.avgHR||0)}});
-  return {atleta:{peso:60,altezza:165,obiettivo:"snowboard + ipertrofia + trail"},kpi:{readiness:readiness.score,hrv:state.hrv.current,baseline_hrv:state.hrv.baseline,sleep_hours:state.hrv.sleep,acwr:acwr.ratio,monotonia:mono.monotony,giorni_attivi_30:wr.active,giorni_riposo_30:wr.rest,sedute_forza_7gg:strength.strengthPerWeek},zone:{bassa_pct:zones.low+zones.mid+zones.high>0?Math.round(zones.low/(zones.low+zones.mid+zones.high)*100):0,media_pct:zones.low+zones.mid+zones.high>0?Math.round(zones.mid/(zones.low+zones.mid+zones.high)*100):0,alta_pct:zones.low+zones.mid+zones.high>0?Math.round(zones.high/(zones.low+zones.mid+zones.high)*100):0},attivita_recenti:recentActs,sedute_registrate:state.history?state.history.slice(0,10):[]};
-}
-
 function askSuggested(q){document.getElementById("chat-input").value=q;askCoach()}
 
 async function askCoach(){
   var input=document.getElementById("chat-input");
-  var status=document.getElementById("chat-status");
   var q=input.value.trim();
   if(!q)return;
   if(!state.chat)state.chat=[];
@@ -690,15 +782,18 @@ async function askCoach(){
   var box=document.getElementById("chat-box");
   box.innerHTML="";
   state.chat.forEach(function(m){box.innerHTML+='<div class="chat-msg '+m.role+'">'+escapeHtml(m.text)+'</div>'});
-  box.innerHTML+='<div class="chat-msg system" id="chat-loading">Coach sta pensando...</div>';
+  box.innerHTML+='<div class="chat-msg system" id="chat-loading">Attendo la risposta del coach…</div>';
   box.scrollTop=box.scrollHeight;
   try{
-    var resp=await fetch("/coach-chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q,context:buildContextForAI()})});
+    var session=(await sb.auth.getSession()).data.session;
+    if(!session)throw new Error("Accedi di nuovo ad ApolloFit.");
+    var resp=await fetch("/coach-chat",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({question:q})});
     var data=await resp.json();
     var loading=document.getElementById("chat-loading");if(loading)loading.remove();
     if(data.error){state.chat.push({role:"system",text:"Errore: "+data.error})}
     else{state.chat.push({role:"coach",text:data.answer})}
     saveLocal();
+    if(!box.isConnected)return;
     box.innerHTML="";
     state.chat.forEach(function(m){box.innerHTML+='<div class="chat-msg '+m.role+'">'+escapeHtml(m.text)+'</div>'});
     box.scrollTop=box.scrollHeight;
@@ -728,36 +823,6 @@ async function saveHRV(){
   renderMain();alert("Salvato!");
 }
 
-async function clearActivities(){if(!confirm("Cancellare tutte le attivita?"))return;state.garminActivities=[];saveLocal();if(sb&&currentUser)await sb.from("activities").delete().eq("user_id",currentUser.id);renderMain()}
-
-function renderData(main){
-  var h='<div class="card-box"><h3>Il tuo account</h3><div class="stat-row"><span class="k">Email</span><span class="v">'+(currentUser?currentUser.email:"-")+'</span></div>';
-  h+='<button class="btn" onclick="signOut()">Disconnetti</button><button class="btn danger" onclick="resetSetup()">Riconfigura</button></div>';
-  h+='<div class="card-box"><h3>Sincronizza Garmin</h3><p>Scarica attivita, sonno, HRV.</p><button class="btn primary" onclick="syncGarmin()">Sincronizza ora</button><div id="garmin-status" class="status-line">Pronto</div></div>';
-  h+='<div class="card-box"><h3>Importa CSV</h3><input type="file" id="file-input" accept=".csv,.txt" style="width:100%;padding:10px;background:#1a2540;color:#e8eef9;border:1px solid #24314e;border-radius:10px;margin-bottom:10px;font-size:16px;min-height:44px" /><button class="btn primary" onclick="parseFiles()">Importa CSV</button><div id="import-result" class="status-line">Nessun file</div></div>';
-  h+='<div class="card-box"><h3>Dati locali</h3><div class="stat-row"><span class="k">Attivita</span><span class="v">'+(state.garminActivities||[]).length+'</span></div><div class="stat-row"><span class="k">Sedute</span><span class="v">'+(state.history||[]).length+'</span></div><button class="btn" onclick="loadAllDataFromSupabase().then(renderMain)">Ricarica</button></div>';
-  main.innerHTML=h;
-}
-
-async function syncGarmin(){
-  var el=document.getElementById("garmin-status");function ss(t,c){if(el){el.textContent=t;el.className="status-line "+(c||"")}}
-  ss("Richiesta token...","warn");
-  try{
-    var tr=await fetch("/garmin-token");var td=await tr.json();
-    if(td.error){ss("Errore token: "+td.error,"err");return}
-    var token=td.access_token,ah={Authorization:"Bearer "+token};var ia=0,isl=0,ih=0,errs=[];
-    ss("Attivita...","warn");
-    try{var ar=await fetch("/garmin-data?path=activities",{headers:ah});var ad=await ar.json();console.log("Garmin acts:",ad);var list=Array.isArray(ad)?ad:(ad.activities||ad.activityList||[]);if(!Array.isArray(list)||list.length===0)errs.push("Att vuoto");else{var ex=await sb.from("activities").select("activity_date,activity_type").eq("user_id",currentUser.id);var exMap={};if(!ex.error&&ex.data)ex.data.forEach(function(a){exMap[a.activity_date+"|"+a.activity_type]=true});var toIns=[];list.forEach(function(g){var tk=(g.activityType&&g.activityType.typeKey)||g.activityTypeKey||g.type||"other";var sStr=g.startTimeLocal||g.startTimeGMT||g.startTime;if(!sStr)return;var dt=new Date(sStr);if(isNaN(dt.getTime()))return;var iso=dt.toISOString(),key=iso+"|"+tk;if(exMap[key])return;var ds=g.duration||g.elapsedDuration||g.movingDuration||0;toIns.push({user_id:currentUser.id,activity_date:iso,activity_type:tk,duration:ds?Math.round(ds/60):null,avg_hr:g.averageHR||null,calories:g.calories||null})});if(toIns.length>0){var ir=await sb.from("activities").insert(toIns);if(ir.error)errs.push("Att: "+ir.error.message);else ia=toIns.length}}}catch(e){errs.push("Att: "+e.message)}
-    ss("Sonno...","warn");
-    try{var y=new Date(Date.now()-86400000).toISOString().slice(0,10);var sr=await fetch("/garmin-data?path=sleep&date="+y,{headers:ah});var sd=await sr.json();console.log("Sleep:",sd);var so=Array.isArray(sd)?sd[0]:(sd.dailySleepDTO||sd);if(so&&(so.sleepTimeSeconds||so.calendarDate)){var sh=so.sleepTimeSeconds?+(so.sleepTimeSeconds/3600).toFixed(1):null;var dk=so.calendarDate||y;var up=await sb.from("health_metrics").upsert({user_id:currentUser.id,log_date:dk,sleep_hours:sh},{onConflict:"user_id,log_date"});if(up.error)errs.push("Sleep: "+up.error.message);else if(sh)isl=1}else errs.push("Sleep formato")}catch(e){errs.push("Sleep: "+e.message)}
-    ss("HRV...","warn");
-    try{var y2=new Date(Date.now()-86400000).toISOString().slice(0,10);var hr=await fetch("/garmin-data?path=hrv&date="+y2,{headers:ah});var hd=await hr.json();console.log("HRV:",hd);var hv=null;if(hd&&hd.hrvSummary&&hd.hrvSummary.lastNightAvg)hv=hd.hrvSummary.lastNightAvg;else if(hd&&hd.lastNightAvg)hv=hd.lastNightAvg;if(hv){var uh=await sb.from("health_metrics").upsert({user_id:currentUser.id,log_date:y2,hrv:hv},{onConflict:"user_id,log_date"});if(uh.error)errs.push("HRV: "+uh.error.message);else ih=1}else errs.push("HRV assente")}catch(e){errs.push("HRV: "+e.message)}
-    ss("Ricarico...","warn");await loadAllDataFromSupabase();renderMain();
-    var msg="Sincronizzato: "+ia+" att, "+isl+" notti, "+ih+" HRV.";
-    if(errs.length>0){ss(msg+" | "+errs.join(" | "),"warn");console.warn(errs)}else ss(msg,"ok");
-  }catch(err){ss("Errore: "+err.message,"err");console.error(err)}
-}
-
 function detectSep(l){var c=(l.match(/,/g)||[]).length,s=(l.match(/;/g)||[]).length;return s>c?";":","}
 function parseCSVLine(l,sep){var r=[],cur="",q=false;for(var i=0;i<l.length;i++){var c=l[i];if(c==='"'){if(q&&l[i+1]==='"'){cur+='"';i++}else q=!q}else if(c===sep&&!q){r.push(cur.trim());cur=""}else cur+=c}r.push(cur.trim());return r}
 function findCol(h,k){for(var i=0;i<h.length;i++){var hh=h[i].toLowerCase();for(var j=0;j<k.length;j++)if(hh.indexOf(k[j])!==-1)return i}return -1}
@@ -773,15 +838,24 @@ async function parseFiles(){
   var reader=new FileReader();
   reader.onload=async function(e){
     try{var parsed=parseGarminCSV(e.target.result);if(parsed.error){if(result){result.textContent="Errore: "+parsed.error;result.className="status-line err"}return}if(parsed.activities.length===0){if(result){result.textContent="Nessuna attivita.";result.className="status-line err"}return}
-    if(sb&&currentUser){var rows=parsed.activities.map(function(a){return{user_id:currentUser.id,activity_date:new Date(a.date).toISOString(),activity_type:a.type,duration:a.duration,avg_hr:a.avgHR,calories:a.calories}});var ir=await sb.from("activities").insert(rows);if(ir.error){if(result){result.textContent="Err DB: "+ir.error.message;result.className="status-line err"}return}}
-    state.garminActivities=(state.garminActivities||[]).concat(parsed.activities);state.garminActivities.sort(function(a,b){return b.date-a.date});saveLocal();
-    if(result){result.innerHTML="<strong>Importate "+parsed.activities.length+"</strong>.";result.className="status-line ok"}
+    if(!sb||!currentUser)return;
+    var rows=parsed.activities.map(function(a){return{user_id:currentUser.id,activity_date:new Date(a.date).toISOString(),activity_type:a.type,duration:a.duration,avg_hr:a.avgHR,calories:a.calories}});
+    var {data:existing,error:readError}=await sb.from("activities").select("activity_date,activity_type").eq("user_id",currentUser.id).limit(1000);
+    if(readError){result.textContent="Lettura attività non riuscita";return}
+    var seen=new Set(existing.map((a)=>Date.parse(a.activity_date)+"|"+a.activity_type));
+    rows=rows.filter((row)=>{var key=Date.parse(row.activity_date)+"|"+row.activity_type;if(seen.has(key))return false;seen.add(key);return true});
+    if(rows.length){
+      var ir=await sb.from("activities").insert(rows);
+      if(ir.error){result.textContent="Import non riuscito: "+ir.error.message;result.className="status-line err";return}
+    }
+    await loadAllDataFromSupabase();
+    if(result){result.textContent="Importate "+rows.length+" attività.";result.className="status-line ok"}
     }catch(err){if(result){result.textContent="Err: "+err.message;result.className="status-line err"}}
   };
   reader.readAsText(input.files[0]);
 }
 
-function todayKey(){var d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+function todayKey(){return model.localDay(Date.now(),timeZone)}
 function getFoodDay(k){if(!state.food)state.food={};if(!state.food[k])state.food[k]={weight:"",meals:{colazione:{kcal:"",prot:""},pranzo:{kcal:"",prot:""},cena:{kcal:"",prot:""},spuntini:{kcal:"",prot:""}},notes:""};return state.food[k]}
 function renderFood(main){
   var key=state.currentDay||todayKey(),day=getFoodDay(key),tK=0,tP=0;
@@ -799,42 +873,30 @@ async function setFoodWeight(v){var d=getFoodDay(state.currentDay||todayKey());d
 async function setMeal(mk,f,v){var k=state.currentDay||todayKey(),d=getFoodDay(k);d.meals[mk][f]=v;saveLocal();if(sb&&currentUser)await sb.from("food_log").upsert({user_id:currentUser.id,log_date:k,meal_type:mk,calories:parseFloat(d.meals[mk].kcal)||null,protein:parseFloat(d.meals[mk].prot)||null,notes:d.notes||null},{onConflict:"user_id,log_date,meal_type"})}
 async function saveFoodNotes(){var d=getFoodDay(state.currentDay||todayKey());d.notes=document.getElementById("food-notes").value;saveLocal();if(sb&&currentUser){var k=state.currentDay||todayKey();for(var i=0;i<["colazione","pranzo","cena","spuntini"].length;i++){var mk=["colazione","pranzo","cena","spuntini"][i];await sb.from("food_log").upsert({user_id:currentUser.id,log_date:k,meal_type:mk,calories:parseFloat(d.meals[mk].kcal)||null,protein:parseFloat(d.meals[mk].prot)||null,notes:d.notes},{onConflict:"user_id,log_date,meal_type"})}}alert("Note salvate.")}
 
-function toggleSet(exId,i){var day=PROGRAM[state.currentTab];if(!day)return;var ex=day.exercises.find(function(e){return e.id===exId}),rec=0;if(ex){var m=ex.meta.match(/rec (\d+)s/);if(m)rec=parseInt(m[1])}if(!state.done[exId])state.done[exId]=[];state.done[exId][i]=!state.done[exId][i];saveLocal();renderMain();if(state.done[exId][i]&&rec>0)startTimer(rec)}
-function toggleSkip(id){state.skipped[id]=!state.skipped[id];saveLocal();renderMain()}
+function toggleSkip(id){markWorkoutStart();state.skipped[id]=!state.skipped[id];saveLocal();renderMain()}
 function toggleCheck(id){state.checks[id]=!state.checks[id];saveLocal();renderMain()}
-function setLoad(id,v){state.loads[id]=v;saveLocal()}
+function setLoad(id,v){markWorkoutStart();state.loads[id]=v;saveLocal()}
 function toggleTech(id){var el=document.getElementById("tech-"+id);if(el)el.classList.toggle("show")}
 function toggleMuscles(id){var el=document.getElementById("muscles-"+id);if(el)el.classList.toggle("show")}
 function manualTimer(s){if(s>0)startTimer(s)}
 
 var timerInterval=null,timerEnd=0;
 function startTimer(s){if(timerInterval)clearInterval(timerInterval);timerEnd=Date.now()+s*1000;var el=document.getElementById("timer");el.className="show active";updateTimer();timerInterval=setInterval(updateTimer,200)}
-function updateTimer(){var el=document.getElementById("timer"),r=Math.max(0,timerEnd-Date.now()),s=Math.ceil(r/1000);if(s>0)el.textContent=s+"s";else{clearInterval(timerInterval);el.className="show done";el.textContent="Recupero";beep();if(navigator.vibrate)navigator.vibrate([200,100,200]);setTimeout(function(){el.className=""},4000)}}
+function updateTimer(){var el=document.getElementById("timer"),s=model.timerRemaining(timerEnd);if(s>0)el.textContent=s+"s";else{clearInterval(timerInterval);timerInterval=null;el.className="show done";el.textContent="Recupero";beep();if(navigator.vibrate)navigator.vibrate([200,100,200]);var ended=timerEnd;setTimeout(function(){if(ended===timerEnd)el.className=""},4000)}}
 var audioCtx=null;
 function beep(){try{if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();var o=audioCtx.createOscillator(),g=audioCtx.createGain();o.frequency.value=880;o.type="sine";o.connect(g);g.connect(audioCtx.destination);g.gain.setValueAtTime(0.3,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.4);o.start(audioCtx.currentTime);o.stop(audioCtx.currentTime+0.5)}catch(e){}}
 
-async function fineSeduta(){
-  var day=PROGRAM[state.currentTab];if(!day)return;
-  if(["mob","data","food","forma","coach"].indexOf(state.currentTab)!==-1){alert("Questa sezione non salva sedute.");return}
-  var total=0,done=0;
-  day.exercises.forEach(function(ex){if(state.skipped[ex.id])return;var arr=state.done[ex.id]||[],n=arr.filter(Boolean).length,m=ex.meta.match(/^(\d+)x/),mx=m?parseInt(m[1]):0;total+=mx;done+=Math.min(n,mx)});
-  var sd=new Date().toISOString();
-  state.history.push({date:sd,day:state.currentTab,title:day.title,doneSets:done,totalSets:total});
-  saveLocal();
-  if(sb&&currentUser){try{var ir=await sb.from("workout_sessions").insert({user_id:currentUser.id,session_date:sd,workout_day:state.currentTab,completed_sets:done,total_sets:total});if(ir.error){alert("Salvata locale, errore: "+ir.error.message);return}}catch(e){alert("Salvata locale, errore: "+e.message);return}}
-  alert("Seduta salvata!\n"+day.title+"\n"+done+"/"+total+" serie.");
-}
-
-function resetDay(){
-  var day=PROGRAM[state.currentTab];if(!day)return;
-  if(state.currentTab==="mob"){state.checks={};saveLocal();renderMain();return}
-  if(["data","food","forma","coach"].indexOf(state.currentTab)!==-1)return;
-  if(!confirm("Azzerare serie e skip?"))return;
-  day.exercises.forEach(function(ex){delete state.done[ex.id];delete state.skipped[ex.id]});
-  saveLocal();renderMain();
-}
-
-document.addEventListener("DOMContentLoaded",function(){try{bootstrap()}catch(e){document.body.innerHTML='<div class="error-box"><strong>Err:</strong><br>'+e.message+'</div>'}});
+document.addEventListener("DOMContentLoaded",function(){
+  bootstrap().catch((error)=>{document.body.textContent="ApolloFit non si è avviata. "+error.message});
+  if("serviceWorker" in navigator)navigator.serviceWorker.register("/sw.js").catch(()=>{});
+});
+window.addEventListener("online",refreshAppData);
+window.addEventListener("offline",()=>{if(currentUser)setStatus("Offline")});
+document.addEventListener("visibilitychange",()=>{
+  if(document.visibilityState!=="visible")return;
+  if(timerInterval)updateTimer();
+  if(["data","recupero","forma"].includes(state.currentTab)||state.pending.length)refreshAppData();
+});
 document.addEventListener("touchstart",function ua(){if(!audioCtx){try{audioCtx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}},{once:true});
 </script>
 </body>
