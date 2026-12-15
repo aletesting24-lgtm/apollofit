@@ -233,7 +233,6 @@ main{padding:14px 14px 20px;max-width:720px;margin:0 auto}
   <div class="field"><label>Password</label><input type="password" id="auth-password" placeholder="Almeno 6 caratteri" autocomplete="current-password" /></div>
   <button class="btn primary" id="auth-submit" onclick="submitAuth()" style="width:100%">Accedi</button>
   <div id="auth-status" class="status-line"></div>
-  <button class="btn" onclick="resetSetup()" style="margin-top:20px;font-size:12px">Cambia progetto Supabase</button>
 </div>
 
 <div id="app-screen" style="display:none">
@@ -259,7 +258,6 @@ window.onerror = function(m,u,l){var b=document.getElementById("global-error"),e
 
 function getSupabaseConfig(){try{var r=localStorage.getItem(CONFIG_KEY);if(r)return JSON.parse(r)}catch(e){}return null}
 function setSupabaseConfig(u,k){localStorage.setItem(CONFIG_KEY,JSON.stringify({url:u,key:k}))}
-function clearSupabaseConfig(){localStorage.removeItem(CONFIG_KEY)}
 
 function waitForSupabaseLib(ms){ms=ms||8000;return new Promise(function(res,rej){var s=Date.now();function c(){if(window.__supabaseCdnFailed){rej(new Error("Libreria non caricata"));return}if(typeof window.supabase!=="undefined"&&window.supabase&&typeof window.supabase.createClient==="function"){res(window.supabase);return}if(Date.now()-s>ms){rej(new Error("Libreria non disponibile"));return}setTimeout(c,100)}c()})}
 
