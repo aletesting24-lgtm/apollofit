@@ -8,6 +8,7 @@ export function localDay(value, timeZone = "Europe/Rome", offset = 0) {
 }
 
 export function exerciseGroups(exercise) {
+  if (exercise.groups) return exercise.groups;
   const prescriptions = exercise.meta.split(" - ")[0].split(" + ");
   const names = exercise.name.replace(/^SS /, "").split(" + ");
   const groups = prescriptions.flatMap((prescription, index) => {
@@ -21,6 +22,41 @@ export function exerciseGroups(exercise) {
     }];
   });
   return groups.length ? groups : [{ key: exercise.id, name: exercise.name, count: 1, prescription: exercise.meta }];
+}
+
+export function templateSession(template, code) {
+  const session = template.definition.sessions.find((item) => item.code === code);
+  if (!session) return null;
+  const prefix = "tpl-" + template.id.replace(/[^\da-z-]/gi, "") + "-";
+  return {
+    title: session.name,
+    subtitle: session.focus,
+    kind: session.kind,
+    exercises: session.blocks.map((block, index) => {
+      const groups = block.exercises.map((exercise, exerciseIndex) => {
+        const { target } = exercise;
+        const quantity = target.min + (target.max === target.min ? "" : "-" + target.max);
+        const unit = target.unit === "seconds" ? "s" : target.unit === "meters" ? "m" : "";
+        return {
+          key: prefix + index + "-" + exerciseIndex,
+          name: exercise.name,
+          count: exercise.sets,
+          prescription: quantity + unit + (target.per_side ? "/lato" : ""),
+        };
+      });
+      const cues = block.source_cues;
+      const rir = block.exercises[0].rir;
+      return {
+        id: prefix + index,
+        name: groups.map((group) => group.name).join(" + "),
+        meta: groups.map((group) => group.count + "x" + group.prescription).join(" + ") +
+          (block.rest_seconds == null ? "" : " - rec " + block.rest_seconds + "s") +
+          (rir ? " - RIR " + rir.min + (rir.max===rir.min ? "" : "-" + rir.max) : ""),
+        breathe: cues?.breathing || "", posture: cues?.posture || "", note: cues?.note || "", goal: cues?.goal || "",
+        groups,
+      };
+    }),
+  };
 }
 
 export function workoutSnapshot(exercises, state) {

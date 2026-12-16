@@ -258,8 +258,10 @@ function renderRecovery(main) {
 }
 
 function markWorkoutStart() {
-  const day = state.currentTab;
-  if (PROGRAM[day] && day !== "mob" && !state.drafts[day]) state.drafts[day] = new Date().toISOString();
+  const workout = activeWorkout();
+  if (workout && workout.code !== "mob" && workout.day.kind !== "mobility" && !state.drafts[workout.key]) {
+    state.drafts[workout.key] = new Date().toISOString();
+  }
 }
 
 function toggleSet(key, index, seconds, timed) {
@@ -303,7 +305,7 @@ function setLoadMode(key,value) {
 function updateDraftVolume() {
   const label = document.getElementById("workout-volume");
   if (!label) return;
-  const details = model.workoutSnapshot(PROGRAM[state.currentTab].exercises,state);
+  const details = model.workoutSnapshot(activeWorkout().day.exercises,state);
   const total = model.workoutVolume(details);
   const completed = details.reduce((sum,item) => sum + item.sets.filter((set) => set.completed).length,0);
   label.textContent = completed + " serie completate" + (total.counted ? " · Volume " + formatKg(total.kg) : "") +
@@ -335,8 +337,8 @@ async function flushWorkoutQueue() {
   finally { flushing = null; }
 }
 
-function clearWorkout(day, savedSession = false) {
-  for (const exercise of PROGRAM[day].exercises) {
+function clearWorkout(workout, savedSession = false) {
+  for (const exercise of workout.day.exercises) {
     const keys = [exercise.id, ...model.exerciseGroups(exercise).map((group) => group.key)];
     for (const key of keys) {
       delete state.done[key];
@@ -346,14 +348,15 @@ function clearWorkout(day, savedSession = false) {
     }
     delete state.skipped[exercise.id];
   }
-  delete state.drafts[day];
+  delete state.drafts[workout.key];
 }
 
 async function fineSeduta() {
-  const day = state.currentTab;
-  if (!currentUser || !PROGRAM[day] || day === "mob") return;
-  if (!state.drafts[day]) { setStatus("Segna almeno una serie o inserisci un carico per iniziare"); return; }
-  const groups = PROGRAM[day].exercises.filter((exercise) => !state.skipped[exercise.id]).flatMap(model.exerciseGroups);
+  const workout = activeWorkout();
+  if (!currentUser || !workout || workout.code === "mob" || workout.day.kind === "mobility") return;
+  const { day, key, code, template } = workout;
+  if (!state.drafts[key]) { setStatus("Segna almeno una serie o inserisci un carico per iniziare"); return; }
+  const groups = day.exercises.filter((exercise) => !state.skipped[exercise.id]).flatMap(model.exerciseGroups);
   for (const group of groups) {
     if (model.isTimed(group.prescription)) continue;
     for (const input of (state.seriesInputs[group.key] || []).slice(0,group.count)) {
@@ -364,12 +367,14 @@ async function fineSeduta() {
       }
     }
   }
-  const detail = model.workoutSnapshot(PROGRAM[day].exercises, state);
+  const detail = model.workoutSnapshot(day.exercises, state);
   const counted = detail.filter((item) => !item.skipped).flatMap((item) => item.sets);
   const row = {
     client_session_id: crypto.randomUUID(), user_id: currentUser.id, session_date: new Date().toISOString(),
-    started_at: state.drafts[day], workout_day: day, completed_sets: counted.filter((set) => set.completed).length,
+    started_at: state.drafts[key], workout_day: code, completed_sets: counted.filter((set) => set.completed).length,
     total_sets: counted.length, exercise_details: detail,
+    template_id: template?.id || null,
+    session_title: template && template.slug !== BASE_WORKOUT_SLUG ? template.name + " · " + day.title : day.title,
   };
   state.pending.push(row);
   const saved = saveLocal();
@@ -379,24 +384,25 @@ async function fineSeduta() {
     return;
   }
   if (saved) {
-    clearWorkout(day, true);
+    clearWorkout(workout, true);
     saveLocal();
     renderMain();
   }
   setStatus("Seduta in attesa di sincronizzazione");
   await flushWorkoutQueue();
   if (!state.pending.some((item) => item.client_session_id === row.client_session_id)) {
-    if (!saved && state.drafts[day] === row.started_at) { clearWorkout(day,true); saveLocal(); renderMain(); }
+    if (!saved && state.drafts[key] === row.started_at) { clearWorkout(workout,true); saveLocal(); renderMain(); }
     setStatus("Seduta salvata in Supabase");
   }
 }
 
 function resetDay() {
-  const day = state.currentTab;
-  if (!PROGRAM[day]) return;
+  const workout = activeWorkout();
+  if (!workout) return;
   if (!confirm("Iniziare una nuova seduta e azzerare le spunte correnti?")) return;
-  if (day === "mob") state.checks = {};
-  else clearWorkout(day);
+  if (workout.code === "mob" || workout.day.kind === "mobility") {
+    for (const exercise of workout.day.exercises) delete state.checks[exercise.id];
+  } else clearWorkout(workout);
   saveLocal();
   renderMain();
 }

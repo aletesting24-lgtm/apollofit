@@ -12,6 +12,7 @@
 <style>
 :root{--bg:#0b1220;--card:#111a2e;--card2:#1a2540;--text:#e8eef9;--muted:#8fa3c4;--accent:#4ade80;--accent2:#38bdf8;--warn:#fbbf24;--danger:#f87171;--border:#24314e;--purple:#a78bfa}
 .workout-group{margin-top:14px}.set-entry{display:grid;grid-template-columns:48px minmax(0,1fr) minmax(0,1fr);align-items:end;gap:8px;width:min(100%,360px)}.set-entry label{display:grid;gap:3px;color:var(--muted);font-size:.8rem}.set-entry input,.workout-group select,.history-filter select{width:100%;min-height:44px;font:inherit;font-size:16px;padding:7px;color:var(--text);background:var(--card2);border:1px solid var(--border);border-radius:8px}.set-entry input[aria-invalid=true]{border-color:var(--danger)}.workout-group select,.history-filter select{max-width:360px}.compact-note{color:var(--muted);font-size:.875rem}.last-exercise{overflow-wrap:anywhere;white-space:pre-wrap;margin:4px 0}.recovery-session summary{cursor:pointer;padding:7px 0}.recovery-session li{margin:.35em 0;overflow-wrap:anywhere}.history-exercise{margin:12px 0}.history-exercise p{margin:4px 0}
+.template-editor .set-entry{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px}.template-editor select{display:block;width:100%;min-height:44px;font:inherit;padding:8px;color:var(--text);background:var(--card2);border:1px solid var(--border);border-radius:8px}.template-editor .history-exercise{padding:10px 0;border-bottom:1px solid var(--border)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;padding:0;min-height:100vh;max-width:100vw}
 body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#0b1220;color:#e8eef9;font-size:16px;line-height:1.5;padding-bottom:100px;overflow-x:clip}
@@ -249,6 +250,7 @@ main{padding:14px 14px 20px;max-width:720px;margin:0 auto}
 </div>
 
 <script src="/apollo-runtime.js"></script>
+<script src="/workout-library.js"></script>
 <script>
 "use strict";
 var CONFIG_KEY = "jdt_v8_supabase_config";
@@ -312,7 +314,7 @@ var PROGRAM = {
 
 var TABS = [
   {id:"warm",label:"Attivazione"},{id:"A",label:PROGRAM.A.title},{id:"B",label:PROGRAM.B.title},{id:"C",label:PROGRAM.C.title},
-    {id:"cool",label:"Cool down"},{id:"mob",label:"Mobilità"},{id:"cronologia",label:"Cronologia"},{id:"forma",label:"Forma"},
+    {id:"cool",label:"Cool down"},{id:"mob",label:"Mobilità"},{id:"library",label:"Libreria"},{id:"cronologia",label:"Cronologia"},{id:"forma",label:"Forma"},
     {id:"recupero",label:"Recupero"},{id:"coach",label:"Coach"},{id:"data",label:"Dati"},{id:"food",label:"Cibo"}
 ];
 
@@ -320,7 +322,7 @@ var model, localKey, flushing, syncingGarmin;
 var timeZone = window.APOLLOFIT_CONFIG?.timeZone || "Europe/Rome";
 function emptyState(){
   return {currentTab:"warm",loads:{},skipped:{},done:{},actualSets:{},seriesInputs:{},loadModes:{},drafts:{},pending:[],checks:{},
-    history:[],food:{},garminActivities:[],garminRows:[],dailyHealth:[],garminStatus:null,hrv:{},userSettings:{maxHR:190},chat:[]};
+    history:[],templates:[],templateSelection:null,food:{},garminActivities:[],garminRows:[],dailyHealth:[],garminStatus:null,hrv:{},userSettings:{maxHR:190},chat:[]};
 }
 var state = emptyState();
 
@@ -440,6 +442,7 @@ async function loadAllDataFromSupabase(){
     ["attività Garmin",sb.from("garmin_activities").select("*").eq("user_id",account).order("started_at",{ascending:false}).limit(300)],
     ["misure Garmin",sb.from("garmin_daily_health").select("*").eq("user_id",account).order("log_date",{ascending:false}).limit(120)],
     ["stato Garmin",sb.from("garmin_sync_state").select("last_attempt_at,last_success_at,last_error,activity_count,health_day_count").eq("user_id",account).maybeSingle()],
+    ["libreria",sb.from("workout_templates").select("*").eq("user_id",account).order("created_at",{ascending:false})],
   ];
   var results=await Promise.allSettled(queries.map((query)=>query[1]));
   if(currentUser?.id!==account)return;
@@ -448,7 +451,7 @@ async function loadAllDataFromSupabase(){
     if(result.status==="fulfilled"&&!result.value.error)return result.value.data;
     missing.push(queries[index][0]);return undefined;
   });
-  var [profile,legacy,manual,food,sessions,garmin,health,syncStatus]=data;
+  var [profile,legacy,manual,food,sessions,garmin,health,syncStatus,templates]=data;
   if(profile){
     state.hrv.baseline=profile.hrv_baseline;
     state.userSettings.maxHR=profile.max_hr||190;
@@ -479,6 +482,7 @@ async function loadAllDataFromSupabase(){
     if(profile?.weight!=null)getFoodDay(todayKey()).weight=profile.weight;
   }
   if(sessions)state.history=sessions.map(sessionForDisplay);
+  if(templates)state.templates=templates;
   if(syncStatus!==undefined)state.garminStatus=syncStatus;
   saveLocal();
   setStatus(state.pending.length?"Sedute in attesa di sincronizzazione":missing.length?"Dati non aggiornati: "+missing.join(", "):"Dati aggiornati");
@@ -496,14 +500,14 @@ function refreshActivityList(){
 
 function sessionForDisplay(row){
   return {id:row.client_session_id,date:row.session_date,startedAt:row.started_at,day:row.workout_day,
-    title:PROGRAM[row.workout_day]?.title||"Seduta",doneSets:row.completed_sets,totalSets:row.total_sets,details:row.exercise_details};
+    title:row.session_title||PROGRAM[row.workout_day]?.title||"Seduta",doneSets:row.completed_sets,totalSets:row.total_sets,details:row.exercise_details};
 }
 
 async function fetchWorkoutHistory(account){
   var history=[],pageSize=100;
   for(var start=0;;start+=pageSize){
     var {data,error}=await sb.from("workout_sessions")
-      .select("id,client_session_id,session_date,started_at,workout_day,completed_sets,total_sets,exercise_details")
+      .select("id,client_session_id,session_date,started_at,workout_day,completed_sets,total_sets,exercise_details,session_title")
       .eq("user_id",account).order("session_date",{ascending:false}).order("id",{ascending:false}).range(start,start+pageSize-1);
     if(error)return {error};
     history.push(...data);
@@ -518,7 +522,7 @@ async function refreshAppData(){
   refreshing=(async()=>{
     await flushWorkoutQueue();
     await loadAllDataFromSupabase();
-    if(currentUser&&(["data","recupero","cronologia","forma","coach"].includes(state.currentTab)||
+    if(currentUser&&(["data","recupero","cronologia","forma","coach","library"].includes(state.currentTab)||
       (PROGRAM[state.currentTab] && !document.getElementById("main").contains(document.activeElement))))renderMain();
   })();
   try{await refreshing}catch(e){setStatus("Dati non aggiornati. Riprova quando torna la connessione.")}
@@ -529,15 +533,16 @@ function setStatus(t){var el=document.getElementById("status");if(el)el.textCont
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function formatMeta(m){return String(m).replace(/(rec \d+s)/g,'<strong>$1</strong>').replace(/(RIR [0-9\-]+)/g,'<strong>$1</strong>')}
 
-function renderTabs(){var nav=document.getElementById("tabs"),h="";TABS.forEach(function(t){h+='<button class="'+(state.currentTab===t.id?"active":"")+'" onclick="go(\''+t.id+'\')">'+t.label+'</button>'});nav.innerHTML=h}
+function renderTabs(){var nav=document.getElementById("tabs"),h="";TABS.forEach(function(t){var active=state.currentTab===t.id||t.id==="library"&&state.currentTab==="template-session";h+='<button class="'+(active?"active":"")+'" onclick="go(\''+t.id+'\')">'+t.label+'</button>'});nav.innerHTML=h}
 function go(id){
   state.currentTab=id;saveLocal();renderTabs();renderMain();window.scrollTo(0,0);
   var nav=document.getElementById("tabs");if(nav) nav.classList.remove("open");
 }
 
 function renderMain(){
-  var day=PROGRAM[state.currentTab],main=document.getElementById("main");
-  document.querySelector(".footer-bar").style.display=day&&state.currentTab!=="mob"?"":"none";
+  var day=activeWorkout()?.day,main=document.getElementById("main");
+  document.querySelector(".footer-bar").style.display=day&&day.kind!=="mobility"&&state.currentTab!=="mob"?"":"none";
+  if(state.currentTab==="library"||!day&&state.currentTab==="template-session"){renderLibrary(main);return}
   if(state.currentTab==="data"){renderData(main);return}
   if(state.currentTab==="food"){renderFood(main);return}
   if(state.currentTab==="forma"){renderForma(main);return}
@@ -545,20 +550,20 @@ function renderMain(){
   if(state.currentTab==="recupero"){renderRecovery(main);return}
   if(state.currentTab==="cronologia"){renderHistory(main);return}
   if(!day){main.innerHTML="<p>Errore</p>";return}
-  if(state.currentTab==="mob"){renderMobility(day,main);return}
+  if(state.currentTab==="mob"||day.kind==="mobility"){renderMobility(day,main);return}
   renderWorkout(day,main);
 }
 
 function renderWorkout(day,main){
   var exs=day.exercises, previous=model.lastExerciseEntries(workoutSessions());
-  var h='<div class="day-head"><h2>'+day.title+'</h2><div class="meta">'+day.subtitle+'</div><div class="progress" id="workout-volume"></div>'+
+  var h='<div class="day-head"><h2>'+escapeHtml(day.title)+'</h2><div class="meta">'+escapeHtml(day.subtitle)+'</div><div class="progress" id="workout-volume"></div>'+
     '<p class="compact-note">Inserisci peso e ripetizioni totali per completare la serie. Usa 0 kg per gli esercizi senza carico aggiunto.</p></div>';
   exs.forEach(function(ex){
     var groups=model.exerciseGroups(ex);
     var skipCls=state.skipped[ex.id]?"skipped":"",doneCls=groups.some((group)=>Array.from({length:group.count},(_,i)=>model.isCompleted(state,group.key,i,model.isTimed(group.prescription))).some(Boolean))?"done":"";
     var recMatch=ex.meta.match(/rec (\d+)s/),recSec=recMatch?parseInt(recMatch[1]):0;
     var mt=(ex.muscles||[]).map(function(m){return '<span class="muscle-tag">'+m+'</span>'}).join("");
-    h+='<div class="ex '+doneCls+' '+skipCls+'"><div class="ex-head"><div style="flex:1"><div class="ex-name">'+ex.name+'</div><div class="ex-meta">'+formatMeta(ex.meta)+'</div></div>';
+    h+='<div class="ex '+doneCls+' '+skipCls+'"><div class="ex-head"><div style="flex:1"><div class="ex-name">'+escapeHtml(ex.name)+'</div><div class="ex-meta">'+formatMeta(escapeHtml(ex.meta))+'</div></div>';
     h+='<button class="skip-btn '+(state.skipped[ex.id]?'on':'')+'" onclick="toggleSkip(\''+ex.id+'\')">'+(state.skipped[ex.id]?'X':'O')+'</button></div>';
     groups.forEach((group)=>{
       var actual=state.actualSets[group.key]||[], inputs=state.seriesInputs[group.key]||[], timed=model.isTimed(group.prescription);
@@ -583,16 +588,16 @@ function renderWorkout(day,main){
       h+='</div><input class="load-input" placeholder="Note dell’esercizio" aria-label="Note per '+escapeHtml(group.name)+'" maxlength="400" value="'+escapeHtml(state.loads[group.key]||"")+'" oninput="setLoad(\''+group.key+'\',this.value)"></div>';
     });
     h+='<div class="ex-actions"><button onclick="toggleTech(\''+ex.id+'\')">Tecnica</button><button class="muscle-btn" onclick="toggleMuscles(\''+ex.id+'\')">Muscoli</button><button onclick="manualTimer('+recSec+')">Timer '+(recSec>0?recSec+'s':'-')+'</button></div>';
-    h+='<div class="tech-content" id="tech-'+ex.id+'"><p><strong>Resp:</strong> '+ex.breathe+'</p><p><strong>Postura:</strong> '+ex.posture+'</p><p><strong>Note:</strong> '+ex.note+'</p></div>';
-    h+='<div class="muscle-content" id="muscles-'+ex.id+'"><p><strong>Muscoli:</strong></p><div class="muscle-tags">'+mt+'</div><p><strong>Obiettivo:</strong> '+ex.goal+'</p></div></div>';
+    h+='<div class="tech-content" id="tech-'+ex.id+'"><p><strong>Resp:</strong> '+escapeHtml(ex.breathe)+'</p><p><strong>Postura:</strong> '+escapeHtml(ex.posture)+'</p><p><strong>Note:</strong> '+escapeHtml(ex.note)+'</p></div>';
+    h+='<div class="muscle-content" id="muscles-'+ex.id+'"><p><strong>Muscoli:</strong></p><div class="muscle-tags">'+mt+'</div><p><strong>Obiettivo:</strong> '+escapeHtml(ex.goal)+'</p></div></div>';
   });
   main.innerHTML=h;
   updateDraftVolume();
 }
 
 function renderMobility(day,main){
-  var h='<div class="day-head"><h2>'+day.title+'</h2><div class="meta">'+day.subtitle+'</div></div>';
-  day.exercises.forEach(function(ex){var c=state.checks[ex.id]?"checked":"";h+='<div class="check-item '+c+'" onclick="toggleCheck(\''+ex.id+'\')"><div class="check-box">'+(state.checks[ex.id]?'v':'')+'</div><div style="flex:1"><div class="check-name">'+ex.name+'</div><div class="check-meta">'+ex.meta+'</div></div></div>'});
+  var h='<div class="day-head"><h2>'+escapeHtml(day.title)+'</h2><div class="meta">'+escapeHtml(day.subtitle)+'</div></div>';
+  day.exercises.forEach(function(ex){var c=state.checks[ex.id]?"checked":"";h+='<div class="check-item '+c+'" onclick="toggleCheck(\''+ex.id+'\')"><div class="check-box">'+(state.checks[ex.id]?'v':'')+'</div><div style="flex:1"><div class="check-name">'+escapeHtml(ex.name)+'</div><div class="check-meta">'+escapeHtml(ex.meta)+'</div></div></div>'});
   main.innerHTML=h;
 }
 
