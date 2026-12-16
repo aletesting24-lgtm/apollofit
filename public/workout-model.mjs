@@ -1,3 +1,5 @@
+export { exerciseGuidance, exerciseKey } from "./exercise-guidance.mjs";
+
 export function localDay(value, timeZone = "Europe/Rome", offset = 0) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
@@ -42,6 +44,7 @@ export function templateSession(template, code) {
           name: exercise.name,
           count: exercise.sets,
           prescription: quantity + unit + (target.per_side ? "/lato" : ""),
+          guidance: exercise.guidance,
         };
       });
       const cues = block.source_cues;

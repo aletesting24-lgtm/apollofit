@@ -167,9 +167,17 @@ function editTemplateExercise(s,b,e,field,value) {
   if (field === "rest_seconds") block.rest_seconds = value === "" ? null : Number(value);
   else if (field === "note") block.source_cues.note = value;
   else if (field === "name") {
+    const previousKey = exercise.exercise_key;
     exercise.name = value;
-    exercise.exercise_key = value.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()
-      .replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || exercise.id;
+    exercise.exercise_key = model.exerciseKey(value) || exercise.id;
+    if (previousKey!==exercise.exercise_key) {
+      exercise.guidance = model.exerciseGuidance(value);
+      const editor = document.getElementById("guide-editor-"+s+"-"+b+"-"+e);
+      if (editor) for (const input of editor.querySelectorAll("[data-guide-field]")) {
+        const content = exercise.guidance[input.dataset.guideField];
+        input.value = Array.isArray(content) ? content.join(", ") : content;
+      }
+    }
   } else if (field === "sets") exercise.sets = Number(value);
   else if (field === "unit") {
     exercise.target.unit = value;
@@ -180,6 +188,26 @@ function editTemplateExercise(s,b,e,field,value) {
   const duration = document.getElementById("template-time-"+s);
   if (definition.generation && duration) duration.textContent = reviewTimeLabel(definition.sessions[s],definition.generation.max_minutes);
   saveLocal();
+}
+
+function editExerciseGuide(s,b,e,field,value) {
+  const exercise = state.libraryDraft.definition.sessions[s].blocks[b].exercises[e];
+  if (!exercise.guidance) exercise.guidance = model.exerciseGuidance(exercise.name);
+  exercise.guidance[field] = field==="muscles" ? value.split(",").map((name)=>name.trim()).filter(Boolean) : value;
+  saveLocal();
+}
+
+function exerciseGuideEditor(s,b,e,exercise) {
+  const guidance = model.exerciseGuidance(exercise.name,exercise.guidance);
+  const fields = {technique:"Tecnica",muscles:"Muscoli, separati da virgola",breathing:"Respirazione",advice:"Consiglio"};
+  let html = '<details class="guide-editor" id="guide-editor-' + s + '-' + b + '-' + e + '"><summary>Guida esercizio</summary>';
+  for (const [field,label] of Object.entries(fields)) {
+    const value = Array.isArray(guidance[field]) ? guidance[field].join(", ") : guidance[field];
+    html += '<div class="field"><label>' + label + '<textarea maxlength="400" data-guide-field="' + field +
+      '" oninput="editExerciseGuide(' + s + ',' + b + ',' + e + ',\'' + field + '\',this.value)">' +
+      escapeHtml(value) + '</textarea></label></div>';
+  }
+  return html + '</details>';
 }
 
 function addTemplateExercise(sessionIndex) {
@@ -247,7 +275,7 @@ function templateEditorHtml(draft) {
         const field = (label,key,value,min,max) => '<label>' + label + '<input type="number" min="' + min +
           '" max="' + max + '" value="' + (value ?? "") + '" oninput="editTemplateExercise(' + args + ',\'' + key + '\',this.value)"></label>';
         html += '<div class="history-exercise"><div class="field"><label>Esercizio<input required maxlength="100" oninvalid="this.closest(\'details\').open=true" value="' + escapeHtml(exercise.name) +
-          '" oninput="editTemplateExercise(' + args + ',\'name\',this.value)"></label></div>' +
+          '" onchange="editTemplateExercise(' + args + ',\'name\',this.value)"></label></div>' +
           (catalogItem && !catalogItem.known ? '<p class="compact-note">Proposta nuova rispetto a Snowboard A/B/C</p>' : '') +
           '<div class="set-entry">' + field("Serie","sets",exercise.sets,1,100) +
           field("Da","min",exercise.target.min,1,9999) + field("A","max",exercise.target.max,1,9999) + '</div>' +
@@ -259,7 +287,8 @@ function templateEditorHtml(draft) {
         if (e===0) html += '<div class="field">' + field("Recupero (secondi)","rest_seconds",block.rest_seconds,0,9999) +
           '<label>Nota del modello<input maxlength="400" value="' + escapeHtml(block.source_cues.note) +
           '" oninput="editTemplateExercise(' + args + ',\'note\',this.value)"></label></div>';
-        html += '<button type="button" class="btn" onclick="removeTemplateExercise(' + args + ')">Rimuovi esercizio</button></div>';
+        html += exerciseGuideEditor(s,b,e,exercise) +
+          '<button type="button" class="btn" onclick="removeTemplateExercise(' + args + ')">Rimuovi esercizio</button></div>';
       }
     }
     html += '<button type="button" class="btn" onclick="addTemplateExercise(' + s + ')">Aggiungi esercizio</button></details>';
@@ -284,6 +313,23 @@ async function saveTemplateCopy(event) {
       [exercise.sets,exercise.target.min,exercise.target.max].every((value) => Number.isInteger(value) && value>0) &&
       exercise.sets<=100 && exercise.target.min<=exercise.target.max)));
   if (!valid) { status.textContent = "Controlla titoli, esercizi, serie e intervalli della copia."; return; }
+  for (const [s,session] of definition.sessions.entries()) {
+    for (const [b,block] of session.blocks.entries()) for (const [e,exercise] of block.exercises.entries()) {
+      exercise.guidance = model.exerciseGuidance(exercise.name,exercise.guidance);
+      const {technique,muscles,breathing,advice} = exercise.guidance;
+      if (!technique || !muscles.length || !breathing || !advice) {
+        status.textContent = "Completa la guida per " + exercise.name + ".";
+        const day = document.getElementById("template-day-"+s);
+        const editor = document.getElementById("guide-editor-"+s+"-"+b+"-"+e);
+        if (day && editor) {
+          day.open=true;
+          editor.open=true;
+          editor.scrollIntoView({block:"start"});
+        }
+        return;
+      }
+    }
+  }
   if (definition.generation) {
     const cap = definition.generation.max_minutes;
     const longSession = definition.sessions.find((session)=>generatorModel.estimateSessionSeconds(session)>cap*60);

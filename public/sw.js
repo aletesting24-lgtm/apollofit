@@ -1,5 +1,5 @@
-const CACHE = "apollofit-shell-v4";
-const FILES = ["/", "/app-config.js", "/apollo-runtime.js", "/workout-library.js", "/workout-model.mjs", "/workout-generator.mjs", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
+const CACHE = "apollofit-shell-v5";
+const FILES = ["/", "/app-config.js", "/apollo-runtime.js", "/workout-library.js", "/workout-model.mjs", "/workout-generator.mjs", "/exercise-guidance.mjs", "/mobile.css", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 const SUPABASE_LIBRARY = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.90.1/dist/umd/supabase.js";
 
 self.addEventListener("install", (event) => {

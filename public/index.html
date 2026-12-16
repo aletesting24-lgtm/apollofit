@@ -2,7 +2,7 @@
 <html lang="it">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#0b1220">
 <title>ApolloFit</title>
 <link rel="manifest" href="/manifest.webmanifest">
@@ -209,6 +209,7 @@ main{padding:14px 14px 20px;max-width:720px;margin:0 auto}
   .dash-badge{font-size:18px;padding:9px 18px}
 }
 </style>
+<link rel="stylesheet" href="/mobile.css">
 </head>
 <body>
 
@@ -241,13 +242,19 @@ main{padding:14px 14px 20px;max-width:720px;margin:0 auto}
   <header>
     <h1>Apollo<span>Fit</span></h1>
     <div class="sub" id="user-email">-</div>
-    <div class="status" id="status">Pronto</div>
-    <button class="hamburger-btn" onclick="toggleNav()" aria-label="Apri menu">☰</button>
+    <div class="status" id="status" role="status">Pronto</div>
   </header>
-  <nav id="tabs"><button>Caricamento...</button></nav>
+  <button type="button" class="nav-scrim" id="nav-scrim" aria-label="Chiudi menu" onclick="closeNav(true)" hidden></button>
+  <nav id="tabs" aria-label="Menu ApolloFit"><button>Caricamento...</button></nav>
   <main id="main"><div class="loading"><div class="spinner"></div><p>Caricamento...</p></div></main>
   <div id="timer">Timer</div>
-  <div class="footer-bar"><button onclick="resetDay()">Nuovo</button><button class="primary" onclick="fineSeduta()">Fine seduta</button></div>
+  <div class="footer-bar" hidden><button onclick="resetDay()">Nuova seduta</button><button class="primary" onclick="fineSeduta()">Fine seduta</button></div>
+  <nav class="mobile-nav" aria-label="Navigazione rapida">
+    <button type="button" id="mobile-training" onclick="toggleNav('training')" aria-controls="tabs" aria-expanded="false"><span aria-hidden="true">▤</span>Allenamento</button>
+    <button type="button" id="mobile-library" onclick="go('library')"><span aria-hidden="true">▥</span>Libreria</button>
+    <button type="button" id="mobile-history" onclick="go('cronologia')"><span aria-hidden="true">◷</span>Cronologia</button>
+    <button type="button" id="mobile-more" onclick="toggleNav('more')" aria-controls="tabs" aria-expanded="false"><span aria-hidden="true">•••</span>Altro</button>
+  </nav>
 </div>
 
 <script src="/apollo-runtime.js"></script>
@@ -264,8 +271,29 @@ function setSupabaseConfig(u,k){localStorage.setItem(CONFIG_KEY,JSON.stringify({
 
 function waitForSupabaseLib(ms){ms=ms||8000;return new Promise(function(res,rej){var s=Date.now();function c(){if(window.__supabaseCdnFailed){rej(new Error("Libreria non caricata"));return}if(typeof window.supabase!=="undefined"&&window.supabase&&typeof window.supabase.createClient==="function"){res(window.supabase);return}if(Date.now()-s>ms){rej(new Error("Libreria non disponibile"));return}setTimeout(c,100)}c()})}
 
-function toggleNav(){var nav=document.getElementById("tabs");if(nav) nav.classList.toggle("open")}
-document.addEventListener("keydown",function(e){if(e.key==="Escape"){var nav=document.getElementById("tabs");if(nav) nav.classList.remove("open")}});
+function closeNav(restoreFocus){
+  var nav=document.getElementById("tabs");
+  if(!nav?.classList.contains("open"))return;
+  var origin=document.getElementById("mobile-"+nav.dataset.menu);
+  nav.classList.remove("open");
+  delete nav.dataset.menu;
+  document.getElementById("nav-scrim").hidden=true;
+  origin?.setAttribute("aria-expanded","false");
+  if(restoreFocus)origin?.focus();
+}
+function toggleNav(menu){
+  var nav=document.getElementById("tabs"),wasOpen=nav.dataset.menu===menu;
+  closeNav(false);
+  if(wasOpen)return;
+  nav.dataset.menu=menu;
+  document.getElementById("mobile-menu-heading").textContent=menu==="training"?"Allenamento":"Altre sezioni";
+  document.getElementById("mobile-"+menu).setAttribute("aria-expanded","true");
+  document.getElementById("nav-scrim").hidden=false;
+  nav.classList.add("open");
+  var first=nav.querySelector('[data-group="'+menu+'"].active')||nav.querySelector('[data-group="'+menu+'"]');
+  first?.focus();
+}
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closeNav(true)});
 
 var PROGRAM = {
   warm:{title:"Attivazione",subtitle:"3 min",exercises:[
@@ -424,6 +452,7 @@ async function signOut(){
   if(!navigator.onLine){setStatus("Per disconnetterti serve una connessione");return}
   var result=await sb.auth.signOut({scope:"local"}).catch((error)=>({error}));
   if(result.error){setStatus("Disconnessione non riuscita");return}
+  closeNav(false);
   localStorage.removeItem(activeAccountKey());
   appEntered=false;currentUser=null;localKey=null;state=emptyState();
   clearInterval(timerInterval);
@@ -534,15 +563,34 @@ function setStatus(t){var el=document.getElementById("status");if(el)el.textCont
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function formatMeta(m){return String(m).replace(/(rec \d+s)/g,'<strong>$1</strong>').replace(/(RIR [0-9\-]+)/g,'<strong>$1</strong>')}
 
-function renderTabs(){var nav=document.getElementById("tabs"),h="";TABS.forEach(function(t){var active=state.currentTab===t.id||t.id==="library"&&state.currentTab==="template-session";h+='<button class="'+(active?"active":"")+'" onclick="go(\''+t.id+'\')">'+t.label+'</button>'});nav.innerHTML=h}
+function renderTabs(){
+  var nav=document.getElementById("tabs"),h='<div class="mobile-menu-heading" id="mobile-menu-heading"></div>';
+  var current=state.currentTab;
+  TABS.forEach(function(t){
+    var active=current===t.id||t.id==="library"&&current==="template-session";
+    var group=PROGRAM[t.id]?"training":t.id==="library"||t.id==="cronologia"?"shortcut":"more";
+    h+='<button class="'+(active?"active":"")+'" data-group="'+group+'"'+(active?' aria-current="page"':'')+
+      ' onclick="go(\''+t.id+'\')">'+t.label+'</button>';
+  });
+  nav.innerHTML=h;
+  var selected=PROGRAM[current]?"training":current==="library"||current==="template-session"?"library":current==="cronologia"?"history":"more";
+  for(var key of ["training","library","history","more"]){
+    var control=document.getElementById("mobile-"+key);
+    control.classList.toggle("active",key===selected);
+    if(key===selected)control.setAttribute("aria-current","page");
+    else control.removeAttribute("aria-current");
+  }
+}
 function go(id){
+  closeNav(false);
   state.currentTab=id;saveLocal();renderTabs();renderMain();window.scrollTo(0,0);
-  var nav=document.getElementById("tabs");if(nav) nav.classList.remove("open");
 }
 
 function renderMain(){
   var day=activeWorkout()?.day,main=document.getElementById("main");
-  document.querySelector(".footer-bar").style.display=day&&day.kind!=="mobility"&&state.currentTab!=="mob"?"":"none";
+  var actions=Boolean(day&&day.kind!=="mobility"&&state.currentTab!=="mob");
+  document.querySelector(".footer-bar").hidden=!actions;
+  document.getElementById("app-screen").classList.toggle("has-workout-actions",actions);
   if(state.currentTab==="library"||!day&&state.currentTab==="template-session"){renderLibrary(main);return}
   if(state.currentTab==="data"){renderData(main);return}
   if(state.currentTab==="food"){renderFood(main);return}
@@ -563,13 +611,13 @@ function renderWorkout(day,main){
     var groups=model.exerciseGroups(ex);
     var skipCls=state.skipped[ex.id]?"skipped":"",doneCls=groups.some((group)=>Array.from({length:group.count},(_,i)=>model.isCompleted(state,group.key,i,model.isTimed(group.prescription))).some(Boolean))?"done":"";
     var recMatch=ex.meta.match(/rec (\d+)s/),recSec=recMatch?parseInt(recMatch[1]):0;
-    var mt=(ex.muscles||[]).map(function(m){return '<span class="muscle-tag">'+m+'</span>'}).join("");
     h+='<div class="ex '+doneCls+' '+skipCls+'"><div class="ex-head"><div style="flex:1"><div class="ex-name">'+escapeHtml(ex.name)+'</div><div class="ex-meta">'+formatMeta(escapeHtml(ex.meta))+'</div></div>';
-    h+='<button class="skip-btn '+(state.skipped[ex.id]?'on':'')+'" onclick="toggleSkip(\''+ex.id+'\')">'+(state.skipped[ex.id]?'X':'O')+'</button></div>';
+    h+='<button class="skip-btn '+(state.skipped[ex.id]?'on':'')+'" aria-pressed="'+Boolean(state.skipped[ex.id])+
+      '" onclick="toggleSkip(\''+ex.id+'\')">'+(state.skipped[ex.id]?'Riprendi':'Salta')+'</button></div>';
     groups.forEach((group)=>{
       var actual=state.actualSets[group.key]||[], inputs=state.seriesInputs[group.key]||[], timed=model.isTimed(group.prescription);
       h+='<div class="workout-group">'+(groups.length>1?'<p>'+escapeHtml(group.name)+' · '+escapeHtml(group.prescription)+'</p>':'')+
-        latestExerciseHtml(previous.get(group.name.trim().toLowerCase()));
+        latestExerciseHtml(previous.get(group.name.trim().toLowerCase()))+exerciseGuideHtml(group,ex);
       if(!timed){
         h+='<label class="compact-note" for="mode-'+group.key+'">Carico indicato</label><br><select id="mode-'+group.key+'" onchange="setLoadMode(\''+group.key+'\',this.value)">'+
           '<option value="total">Peso totale / attrezzo singolo</option><option value="per_hand"'+(state.loadModes[group.key]==="per_hand"?" selected":"")+'>Per mano · due manubri</option></select>';
@@ -577,7 +625,7 @@ function renderWorkout(day,main){
       h+='<div class="series">';
       for(var i=0;i<group.count;i++){
         var done=!state.skipped[ex.id]&&model.isCompleted(state,group.key,i,timed);
-        h+='<div class="set-entry"><button id="set-'+group.key+'-'+i+'" class="dot '+(done?'on':'')+'" aria-pressed="'+done+'" aria-label="Serie '+(i+1)+'" onclick="toggleSet(\''+group.key+'\','+i+','+recSec+','+timed+')">'+(i+1)+'</button>';
+        h+='<div class="set-entry'+(timed?' timed':'')+'"><button id="set-'+group.key+'-'+i+'" class="dot '+(done?'on':'')+'" aria-pressed="'+done+'" aria-label="Serie '+(i+1)+'" onclick="toggleSet(\''+group.key+'\','+i+','+recSec+','+timed+')">'+(i+1)+'</button>';
         if(timed){
           h+='<label>Tempo<input aria-label="Tempo della serie '+(i+1)+'" maxlength="20" value="'+escapeHtml(actual[i]||"")+'" oninput="setActual(\''+group.key+'\','+i+',this.value)"></label>';
         }else{
@@ -588,17 +636,33 @@ function renderWorkout(day,main){
       }
       h+='</div><input class="load-input" placeholder="Note dell’esercizio" aria-label="Note per '+escapeHtml(group.name)+'" maxlength="400" value="'+escapeHtml(state.loads[group.key]||"")+'" oninput="setLoad(\''+group.key+'\',this.value)"></div>';
     });
-    h+='<div class="ex-actions"><button onclick="toggleTech(\''+ex.id+'\')">Tecnica</button><button class="muscle-btn" onclick="toggleMuscles(\''+ex.id+'\')">Muscoli</button><button onclick="manualTimer('+recSec+')">Timer '+(recSec>0?recSec+'s':'-')+'</button></div>';
-    h+='<div class="tech-content" id="tech-'+ex.id+'"><p><strong>Resp:</strong> '+escapeHtml(ex.breathe)+'</p><p><strong>Postura:</strong> '+escapeHtml(ex.posture)+'</p><p><strong>Note:</strong> '+escapeHtml(ex.note)+'</p></div>';
-    h+='<div class="muscle-content" id="muscles-'+ex.id+'"><p><strong>Muscoli:</strong></p><div class="muscle-tags">'+mt+'</div><p><strong>Obiettivo:</strong> '+escapeHtml(ex.goal)+'</p></div></div>';
+    if(recSec>0)h+='<div class="ex-actions"><button onclick="manualTimer('+recSec+')">Avvia recupero · '+recSec+' s</button></div>';
+    h+='</div>';
   });
   main.innerHTML=h;
   updateDraftVolume();
 }
 
+function exerciseGuideHtml(group,exercise){
+  var guide=model.exerciseGuidance(group.name,group.guidance,{
+    technique:exercise.posture,muscles:exercise.muscles,breathing:exercise.breathe,advice:exercise.note,
+  });
+  var rows=[["Tecnica",guide.technique],["Muscoli",guide.muscles.join(", ")],
+    ["Respirazione",guide.breathing],["Consiglio",guide.advice]];
+  return '<details class="exercise-guide"><summary>Guida esercizio</summary><dl class="guide-content">'+
+    rows.map(([label,value])=>'<dt>'+label+'</dt><dd>'+escapeHtml(value||"Da aggiungere nella Libreria")+'</dd>').join("")+'</dl></details>';
+}
+
 function renderMobility(day,main){
   var h='<div class="day-head"><h2>'+escapeHtml(day.title)+'</h2><div class="meta">'+escapeHtml(day.subtitle)+'</div></div>';
-  day.exercises.forEach(function(ex){var c=state.checks[ex.id]?"checked":"";h+='<div class="check-item '+c+'" onclick="toggleCheck(\''+ex.id+'\')"><div class="check-box">'+(state.checks[ex.id]?'v':'')+'</div><div style="flex:1"><div class="check-name">'+escapeHtml(ex.name)+'</div><div class="check-meta">'+escapeHtml(ex.meta)+'</div></div></div>'});
+  day.exercises.forEach(function(ex){
+    var checked=Boolean(state.checks[ex.id]);
+    h+='<div class="card-box mobility-card"><button class="check-item '+(checked?"checked":"")+'" aria-pressed="'+checked+
+      '" onclick="toggleCheck(\''+ex.id+'\')"><span class="check-box" aria-hidden="true">'+(checked?'✓':'')+
+      '</span><span><span class="check-name">'+escapeHtml(ex.name)+'</span><br><span class="check-meta">'+escapeHtml(ex.meta)+'</span></span></button>';
+    for(var group of model.exerciseGroups(ex))h+=exerciseGuideHtml(group,ex);
+    h+='</div>';
+  });
   main.innerHTML=h;
 }
 

@@ -1,3 +1,5 @@
+import { exerciseGuidance } from "./exercise-guidance.mjs";
+
 export const MAX_SESSION_MINUTES = 45;
 export const GENERATOR_SPORTS = { snowboard:"Snowboard", trail_running:"Trail running", fitness:"Fitness" };
 export const GENERATOR_GOALS = {
@@ -117,6 +119,7 @@ function blockFor(item, group,{sets,min,max,rest,rir}) {
       target:{unit:item.unit,min:item.min??min,max:item.max??max,per_side:item.perSide},
       rir:rir===null ? null : {min:rir,max:rir},
       tracking:item.tracking || (item.unit==="seconds" ? "time" : "load_reps"),
+      guidance:exerciseGuidance(item.name),
     }],
   };
   block.prescription_text = formatBlockPrescription(block);
@@ -215,3 +218,4 @@ export function generateWorkoutTemplate(selection) {
       sources:[STRENGTH_SOURCE,...(SPORT_SOURCES[sport] || [])]},
   };
 }
+
