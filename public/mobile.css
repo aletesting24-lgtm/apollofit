@@ -26,7 +26,7 @@
 .footer-bar[hidden], .nav-scrim[hidden] { display: none; }
 
 @media (max-width: 767px) {
-  :root { --mobile-nav-height: 68px; --workout-actions-height: 66px; }
+  :root { --mobile-nav-height: 68px; --workout-actions-height: 76px; }
   body { padding-bottom: 0; }
   #app-screen { min-height: 100dvh; }
   #app-screen > header {
