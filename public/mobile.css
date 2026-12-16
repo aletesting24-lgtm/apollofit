@@ -25,6 +25,43 @@
 .mobility-card .exercise-guide { margin-bottom: 0; }
 .footer-bar[hidden], .nav-scrim[hidden] { display: none; }
 
+.nutrition-overview h2, .nutrition-meal h3 { margin: 0 0 12px; }
+.nutrition-overview p { margin: 10px 0; }
+.nutrition-protein { color: #a4ffbf; font-size: 1.65rem; font-weight: 800; }
+.nutrition-protein span { color: var(--text); font-size: .95rem; font-weight: 600; }
+.nutrition-grid, .nutrition-totals { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; }
+.nutrition-totals > div { background:#101d31; border-radius: 12px; padding: 10px; }
+.nutrition-totals dt { color: var(--muted); font-size: .85rem; }
+.nutrition-totals dd { margin: 3px 0 0; font-weight: 750; }
+.nutrition-overview label, .nutrition-profile label, .nutrition-review label, .nutrition-label { display: block; color: var(--muted); }
+.nutrition-overview input, .nutrition-profile input:not([type=checkbox]), .nutrition-profile select,
+.nutrition-review input:not([type=hidden]), .nutrition-meal textarea, #food-notes {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+  margin: 4px 0 10px;
+  padding: 9px 10px;
+  color: var(--text);
+  color-scheme: dark;
+  background: #101d31;
+  border: 1px solid #334964;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 16px;
+}
+.nutrition-meal textarea, #food-notes { min-height: 88px; resize: vertical; }
+.nutrition-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.nutrition-saved { margin: 8px 0; color: #b7e7fa; }
+.nutrition-profile summary, .nutrition-method summary, .nutrition-review summary { min-height: 48px; padding: 12px 0; cursor: pointer; }
+.nutrition-profile .nutrition-check { display: flex; align-items: center; min-height: 48px; gap: 10px; }
+.nutrition-check input { width: 22px; height: 22px; }
+.nutrition-gluten { background: #382a18; color: #ffdfa2; padding: 10px; border-radius: 9px; }
+.nutrition-gluten a, .nutrition-method a { color: #b7e7fa; }
+.nutrition-review { padding-top: 16px; scroll-margin-top: 86px; }
+.nutrition-review fieldset { min-width: 0; border: 1px solid #334964; border-radius: 10px; padding: 10px; margin: 12px 0; }
+.nutrition-review legend { font-weight: 700; overflow-wrap: anywhere; }
+#nutrition-status:empty { display: none; }
+
 @media (max-width: 767px) {
   :root { --mobile-nav-height: 68px; --workout-actions-height: 76px; }
   body { padding-bottom: 0; }

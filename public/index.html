@@ -259,6 +259,7 @@ main{padding:14px 14px 20px;max-width:720px;margin:0 auto}
 
 <script src="/apollo-runtime.js"></script>
 <script src="/workout-library.js"></script>
+<script src="/nutrition-diary.js"></script>
 <script>
 "use strict";
 var CONFIG_KEY = "jdt_v8_supabase_config";
@@ -344,10 +345,10 @@ var PROGRAM = {
 var TABS = [
   {id:"warm",label:"Attivazione"},{id:"A",label:PROGRAM.A.title},{id:"B",label:PROGRAM.B.title},{id:"C",label:PROGRAM.C.title},
     {id:"cool",label:"Cool down"},{id:"mob",label:"Mobilità"},{id:"library",label:"Libreria"},{id:"cronologia",label:"Cronologia"},{id:"forma",label:"Forma"},
-    {id:"recupero",label:"Recupero"},{id:"coach",label:"Coach"},{id:"data",label:"Dati"},{id:"food",label:"Cibo"}
+    {id:"recupero",label:"Recupero"},{id:"coach",label:"Coach"},{id:"data",label:"Dati"},{id:"food",label:"Alimentazione"}
 ];
 
-var model, generatorModel, localKey, flushing, syncingGarmin;
+var model, generatorModel, nutritionModel, localKey, flushing, syncingGarmin;
 var timeZone = window.APOLLOFIT_CONFIG?.timeZone || "Europe/Rome";
 function emptyState(){
   return {currentTab:"warm",loads:{},skipped:{},done:{},actualSets:{},seriesInputs:{},loadModes:{},drafts:{},pending:[],checks:{},
@@ -398,7 +399,7 @@ async function enterApp(user){
 }
 
 async function bootstrap(){
-  [model,generatorModel]=await Promise.all([import("/workout-model.mjs"),import("/workout-generator.mjs")]);
+  [model,generatorModel,nutritionModel]=await Promise.all([import("/workout-model.mjs"),import("/workout-generator.mjs"),import("/nutrition.mjs")]);
   var config=appConfig();
   if(!config){
     var setupUrl=document.getElementById("setup-url");
@@ -448,7 +449,7 @@ async function submitAuth(){
 
 async function signOut(){
   if(!confirm("Disconnetterti?"))return;
-  if(flushing||syncingGarmin){setStatus("Attendi la fine della sincronizzazione");return}
+  if(flushing||syncingGarmin||flushingNutrition){setStatus("Attendi la fine della sincronizzazione");return}
   if(!navigator.onLine){setStatus("Per disconnetterti serve una connessione");return}
   var result=await sb.auth.signOut({scope:"local"}).catch((error)=>({error}));
   if(result.error){setStatus("Disconnessione non riuscita");return}
@@ -467,7 +468,7 @@ async function loadAllDataFromSupabase(){
     ["profilo",sb.from("profiles").select("*").eq("id",account).maybeSingle()],
     ["attività CSV",sb.from("activities").select("*").eq("user_id",account).order("activity_date",{ascending:false}).limit(300)],
     ["misure manuali",sb.from("health_metrics").select("*").eq("user_id",account).order("log_date",{ascending:false}).limit(7)],
-    ["diario cibo",sb.from("food_log").select("*").eq("user_id",account)],
+    ["diario cibo",fetchFoodHistory(account)],
     ["sedute",fetchWorkoutHistory(account)],
     ["attività Garmin",sb.from("garmin_activities").select("*").eq("user_id",account).order("started_at",{ascending:false}).limit(300)],
     ["misure Garmin",sb.from("garmin_daily_health").select("*").eq("user_id",account).order("log_date",{ascending:false}).limit(120)],
@@ -499,18 +500,7 @@ async function loadAllDataFromSupabase(){
     state.hrv.rhr=recent?.resting_hr??latest?.resting_hr??null;
     state.hrv.sleep=recent?.sleep_minutes!=null?Math.round(recent.sleep_minutes/6)/10:latest?.sleep_hours??null;
   }
-  if(food){
-    state.food={};
-    food.forEach((entry)=>{
-      var day=getFoodDay(entry.log_date);
-      if(day.meals[entry.meal_type]){
-        day.meals[entry.meal_type].kcal=entry.calories??"";
-        day.meals[entry.meal_type].prot=entry.protein??"";
-      }
-      if(entry.notes)day.notes=entry.notes;
-    });
-    if(profile?.weight!=null)getFoodDay(todayKey()).weight=profile.weight;
-  }
+  loadFoodData(food,profile);
   if(sessions)state.history=sessions.map(sessionForDisplay);
   if(templates)state.templates=templates;
   if(syncStatus!==undefined)state.garminStatus=syncStatus;
@@ -533,6 +523,17 @@ function sessionForDisplay(row){
     title:row.session_title||PROGRAM[row.workout_day]?.title||"Seduta",doneSets:row.completed_sets,totalSets:row.total_sets,details:row.exercise_details};
 }
 
+async function fetchFoodHistory(account){
+  var history=[],pageSize=100;
+  for(var start=0;;start+=pageSize){
+    var {data,error}=await sb.from("food_log").select("*").eq("user_id",account)
+      .order("log_date",{ascending:false}).order("meal_type").range(start,start+pageSize-1);
+    if(error)return {error};
+    history.push(...data);
+    if(data.length<pageSize)return {data:history};
+  }
+}
+
 async function fetchWorkoutHistory(account){
   var history=[],pageSize=100;
   for(var start=0;;start+=pageSize){
@@ -551,8 +552,10 @@ async function refreshAppData(){
   if(!currentUser||!navigator.onLine)return;
   refreshing=(async()=>{
     await flushWorkoutQueue();
+    await flushNutritionQueue();
     await loadAllDataFromSupabase();
     if(currentUser&&(["data","recupero","cronologia","forma","coach","library"].includes(state.currentTab)||
+      (state.currentTab==="food" && !document.getElementById("main").contains(document.activeElement))||
       (PROGRAM[state.currentTab] && !document.getElementById("main").contains(document.activeElement))))renderMain();
   })();
   try{await refreshing}catch(e){setStatus("Dati non aggiornati. Riprova quando torna la connessione.")}
@@ -952,23 +955,6 @@ async function parseFiles(){
 }
 
 function todayKey(){return model.localDay(Date.now(),timeZone)}
-function getFoodDay(k){if(!state.food)state.food={};if(!state.food[k])state.food[k]={weight:"",meals:{colazione:{kcal:"",prot:""},pranzo:{kcal:"",prot:""},cena:{kcal:"",prot:""},spuntini:{kcal:"",prot:""}},notes:""};return state.food[k]}
-function renderFood(main){
-  var key=state.currentDay||todayKey(),day=getFoodDay(key),tK=0,tP=0;
-  ["colazione","pranzo","cena","spuntini"].forEach(function(mk){var m=day.meals[mk]||{};tK+=parseFloat(m.kcal)||0;tP+=parseFloat(m.prot)||0});
-  var h='<div class="card-box"><h3>Diario alimentare</h3>';
-  h+='<div class="field"><label>Data</label><input type="date" id="food-date" value="'+key+'" onchange="setFoodDate(this.value)" /></div>';
-  h+='<div class="field"><label>Peso (kg)</label><input type="number" step="0.1" id="food-weight" value="'+escapeHtml(day.weight)+'" onchange="setFoodWeight(this.value)" /></div></div>';
-  ["colazione","pranzo","cena","spuntini"].forEach(function(mk){var mm=day.meals[mk]||{kcal:"",prot:""};h+='<div class="meal-box"><h4>'+mk+'</h4><div class="grid-2"><div class="field" style="margin-bottom:0"><label>Kcal</label><input type="number" value="'+escapeHtml(mm.kcal)+'" onchange="setMeal(\''+mk+'\',\'kcal\',this.value)" /></div><div class="field" style="margin-bottom:0"><label>Prot (g)</label><input type="number" value="'+escapeHtml(mm.prot)+'" onchange="setMeal(\''+mk+'\',\'prot\',this.value)" /></div></div></div>'});
-  h+='<div class="card-box"><h3>Totali</h3><div class="stat-row"><span class="k">Kcal</span><span class="v">'+tK.toFixed(0)+'</span></div><div class="stat-row"><span class="k">Proteine</span><span class="v">'+tP.toFixed(0)+' g</span></div><div class="stat-row"><span class="k">Prot/kg</span><span class="v">'+(day.weight?(tP/parseFloat(day.weight)).toFixed(2):"-")+' g/kg</span></div></div>';
-  h+='<div class="card-box"><h3>Note</h3><div class="field"><textarea id="food-notes" placeholder="es. giorno neve" style="min-height:70px;width:100%;padding:12px 14px;border-radius:10px;border:1px solid #24314e;background:#1a2540;color:#e8eef9;font-size:16px">'+escapeHtml(day.notes||"")+'</textarea></div><button class="btn primary" onclick="saveFoodNotes()">Salva note</button></div>';
-  main.innerHTML=h;
-}
-function setFoodDate(v){state.currentDay=v;saveLocal();renderMain()}
-async function setFoodWeight(v){var d=getFoodDay(state.currentDay||todayKey());d.weight=v;saveLocal();if(sb&&currentUser)await sb.from("profiles").upsert({id:currentUser.id,weight:parseFloat(v)||null},{onConflict:"id"});renderMain()}
-async function setMeal(mk,f,v){var k=state.currentDay||todayKey(),d=getFoodDay(k);d.meals[mk][f]=v;saveLocal();if(sb&&currentUser)await sb.from("food_log").upsert({user_id:currentUser.id,log_date:k,meal_type:mk,calories:parseFloat(d.meals[mk].kcal)||null,protein:parseFloat(d.meals[mk].prot)||null,notes:d.notes||null},{onConflict:"user_id,log_date,meal_type"})}
-async function saveFoodNotes(){var d=getFoodDay(state.currentDay||todayKey());d.notes=document.getElementById("food-notes").value;saveLocal();if(sb&&currentUser){var k=state.currentDay||todayKey();for(var i=0;i<["colazione","pranzo","cena","spuntini"].length;i++){var mk=["colazione","pranzo","cena","spuntini"][i];await sb.from("food_log").upsert({user_id:currentUser.id,log_date:k,meal_type:mk,calories:parseFloat(d.meals[mk].kcal)||null,protein:parseFloat(d.meals[mk].prot)||null,notes:d.notes},{onConflict:"user_id,log_date,meal_type"})}}alert("Note salvate.")}
-
 function toggleSkip(id){markWorkoutStart();state.skipped[id]=!state.skipped[id];saveLocal();renderMain()}
 function toggleCheck(id){state.checks[id]=!state.checks[id];saveLocal();renderMain()}
 function setLoad(id,v){markWorkoutStart();state.loads[id]=v;saveLocal()}
