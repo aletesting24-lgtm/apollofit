@@ -260,6 +260,7 @@ main{padding:14px 14px 20px;max-width:720px;margin:0 auto}
 <script src="/apollo-runtime.js"></script>
 <script src="/workout-library.js"></script>
 <script src="/nutrition-diary.js"></script>
+<script src="/form-progress.js"></script>
 <script>
 "use strict";
 var CONFIG_KEY = "jdt_v8_supabase_config";
@@ -348,7 +349,7 @@ var TABS = [
     {id:"recupero",label:"Recupero"},{id:"coach",label:"Coach"},{id:"data",label:"Dati"},{id:"food",label:"Alimentazione"}
 ];
 
-var model, generatorModel, nutritionModel, localKey, flushing, syncingGarmin;
+var model, generatorModel, nutritionModel, formProgressModel, localKey, flushing, syncingGarmin;
 var timeZone = window.APOLLOFIT_CONFIG?.timeZone || "Europe/Rome";
 function emptyState(){
   return {currentTab:"warm",loads:{},skipped:{},done:{},actualSets:{},seriesInputs:{},loadModes:{},drafts:{},pending:[],checks:{},
@@ -399,7 +400,7 @@ async function enterApp(user){
 }
 
 async function bootstrap(){
-  [model,generatorModel,nutritionModel]=await Promise.all([import("/workout-model.mjs"),import("/workout-generator.mjs"),import("/nutrition.mjs")]);
+  [model,generatorModel,nutritionModel,formProgressModel]=await Promise.all([import("/workout-model.mjs"),import("/workout-generator.mjs"),import("/nutrition.mjs"),import("/form-progress.mjs")]);
   var config=appConfig();
   if(!config){
     var setupUrl=document.getElementById("setup-url");
@@ -554,8 +555,8 @@ async function refreshAppData(){
     await flushWorkoutQueue();
     await flushNutritionQueue();
     await loadAllDataFromSupabase();
-    if(currentUser&&(["data","recupero","cronologia","forma","coach","library"].includes(state.currentTab)||
-      (state.currentTab==="food" && !document.getElementById("main").contains(document.activeElement))||
+    if(currentUser&&(["data","recupero","cronologia","coach","library"].includes(state.currentTab)||
+      (["food","forma"].includes(state.currentTab) && !document.getElementById("main").contains(document.activeElement))||
       (PROGRAM[state.currentTab] && !document.getElementById("main").contains(document.activeElement))))renderMain();
   })();
   try{await refreshing}catch(e){setStatus("Dati non aggiornati. Riprova quando torna la connessione.")}
@@ -704,7 +705,7 @@ function renderForma(main){
   if(readiness.score===null){statusLabel="DATI INSUFFICIENTI";statusColor="#8fa3c4";statusDesc="Servono HRV recente, baseline personale, sonno e almeno 28 giorni di storico."}
   else{statusLabel="STIMA APOLLOFIT";statusColor="#38bdf8";statusDesc="Punteggio orientativo dalle ultime misure e dal carico registrato."}
 
-  var h='<div class="dash-header" style="border-color:'+statusColor+'">';
+  var h=formProgressHtml()+'<div class="dash-header" style="border-color:'+statusColor+'">';
   h+='<div class="readiness-gauge"><svg width="100%" height="100%" viewBox="0 0 180 180"><circle cx="90" cy="90" r="75" fill="none" stroke="#1a2540" stroke-width="14"/>';
   var circ=2*Math.PI*75;var offset=circ*(1-readiness.score/100);
   h+='<circle cx="90" cy="90" r="75" fill="none" stroke="'+statusColor+'" stroke-width="14" stroke-linecap="round" stroke-dasharray="'+circ+'" stroke-dashoffset="'+offset+'"/></svg>';

@@ -14,25 +14,26 @@ function foodValue(value) {
   return escapeHtml(value??"");
 }
 
+function applyFoodRow(entry, hasDayNote) {
+  const day=getFoodDay(entry.log_date);
+  if(entry.meal_type==="diario_note")day.notes=entry.notes??"";
+  else if(entry.meal_type==="peso")day.weight=entry.meal_detail?.weight??null;
+  else if(entry.meal_type.startsWith("integratore:")) {
+    if(entry.meal_detail)(day.supplements??={})[entry.meal_type]=entry.meal_detail;
+  } else {
+    day.meals[entry.meal_type]=entry.meal_detail??{kcal:entry.calories,prot:entry.protein};
+    if(entry.notes&&!hasDayNote)day.notes=entry.notes;
+  }
+}
+
 function loadFoodData(rows, profile) {
   if(profile) {
     state.nutritionProfile=nutritionPending().profile?.nutrition_profile??profile.nutrition_profile??{weight:profile.weight??""};
   }
   if(!rows)return;
   const noteDates=new Set(rows.filter(row=>row.meal_type==="diario_note").map(row=>row.log_date));
-  for(const entry of rows) {
-    const day=getFoodDay(entry.log_date);
-    if(entry.meal_type==="diario_note")day.notes=entry.notes??"";
-    else {
-      day.meals[entry.meal_type]=entry.meal_detail??{kcal:entry.calories,prot:entry.protein};
-      if(entry.notes&&!noteDates.has(entry.log_date))day.notes=entry.notes;
-    }
-  }
-  for(const entry of Object.values(nutritionPending().meals)) {
-    const day=getFoodDay(entry.log_date);
-    if(entry.meal_type==="diario_note")day.notes=entry.notes;
-    else day.meals[entry.meal_type]=entry.meal_detail??{kcal:entry.calories,prot:entry.protein};
-  }
+  for(const entry of rows)applyFoodRow(entry,noteDates.has(entry.log_date));
+  for(const entry of Object.values(nutritionPending().meals))applyFoodRow(entry,true);
 }
 
 function queueFoodWrite(date,mealType,fields) {
@@ -110,25 +111,27 @@ function renderFood(main) {
       value>max?foodNumber(value-max," g")+" sopra l’intervallo di riferimento.":"Nel tuo intervallo di riferimento.";
     html+='<p>Riferimento giornaliero '+min+'–'+max+' g. '+text+'</p>';
   }
-  html+='<dl class="nutrition-totals">'+[
-    ["Energia registrata",foodNumber(totals.kcal," kcal")],["Carboidrati",foodNumber(totals.carbs," g")],
+  html+='<p><strong>'+foodNumber(totals.kcal," kcal")+'</strong> registrate</p>'+
+    '<details class="nutrition-extra"><summary>Altri nutrienti</summary><dl class="nutrition-totals">'+[
+    ["Carboidrati",foodNumber(totals.carbs," g")],
     ["Grassi",foodNumber(totals.fat," g")],["Fibre",foodNumber(totals.fiber," g")],
-  ].map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join("")+'</dl>';
+  ].map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join("")+'</dl></details>';
   if(targets?.maintenance) {
     html+='<p><strong>Mantenimento stimato '+foodNumber(targets.maintenance," kcal")+'</strong><br><span class="compact-note">'+
       (targets.activityCount?"Di cui circa "+foodNumber(targets.exercise," kcal")+" extra da Garmin.":
         "Stima di base. Nessuna attività Garmin con calorie utilizzabili per questa data.")+'</span></p>';
   }
   html+='<p id="nutrition-status" role="status">'+(waiting?"Modifiche da sincronizzare.":"")+'</p></div>';
-  html+=foodProfileHtml(profile);
-  if(profile.gluten)html+='<p class="nutrition-gluten">Controllo glutine attivo. Per i prodotti a rischio verifica l’etichetta e considera la contaminazione in preparazione. <a href="https://www.celiachia.it/dieta-senza-glutine/labc-della-dieta-del-celiaco/" target="_blank" rel="noopener">Guida AIC</a></p>';
+  html+='<h3 class="nutrition-meals-heading">Pasti</h3>';
   html+=nutritionModel.MEALS.map(([key,label])=>foodMealHtml(key,label,day.meals[key],state.foodDrafts?.[date]?.[key])).join("");
+  html+=foodProfileHtml(profile);
+  if(profile.gluten)html+='<details class="card-box nutrition-method"><summary>Controllo glutine attivo</summary><p>Per i prodotti a rischio verifica l’etichetta e considera la contaminazione in preparazione. <a href="https://www.celiachia.it/dieta-senza-glutine/labc-della-dieta-del-celiaco/" target="_blank" rel="noopener">Guida AIC</a></p></details>';
   const old=day.meals.spuntini;
   if(old&&(old.kcal!=null||old.prot!=null))html+='<div class="card-box"><h3>Spuntini precedenti</h3><p>'+
     foodNumber(old.kcal," kcal")+' · '+foodNumber(old.prot," g di proteine")+'</p></div>';
-  html+='<div class="card-box"><label for="food-notes">Note della giornata</label>'+
+  html+='<details class="card-box nutrition-method"><summary>Note della giornata</summary><label class="sr-only" for="food-notes">Note della giornata</label>'+
     '<textarea id="food-notes" maxlength="2000" oninput="keepFoodDraft(\'notes\',this.value)">'+foodValue(state.foodDrafts?.[date]?.notes??day.notes)+
-    '</textarea><button type="button" class="btn" onclick="saveFoodNotes()">Salva note</button></div>'+
+    '</textarea><button type="button" class="btn" onclick="saveFoodNotes()">Salva note</button></details>'+
     '<details class="card-box nutrition-method"><summary>Come sono calcolate le stime</summary>'+
     '<p>Gli alimenti comuni usano valori indicativi per 100 g o 100 ml. Per il tuo prodotto puoi inserire quelli della confezione. I totali includono i pasti salvati e i valori disponibili.</p>'+
     '<p>Il riferimento proteico è 1,4–2 g/kg per adulti fisicamente attivi. Il mantenimento usa Mifflin–St Jeor e il movimento quotidiano. Le calorie Garmin vengono aggiunte dopo aver sottratto il dispendio a riposo del tempo di allenamento.</p>'+
@@ -142,14 +145,16 @@ function foodMealHtml(key,label,meal,draft) {
   const totals=meal?.totals??{kcal:meal?.kcal,protein:meal?.prot};
   const analyzedText=draft??meal?.text??"";
   const saved=meal&&Object.values(totals).some(nutritionModel.validNumber);
-  return '<section class="meal-box nutrition-meal" aria-labelledby="meal-'+key+'-title"><h3 id="meal-'+key+'-title">'+label+'</h3>'+
-    (saved?'<p class="nutrition-saved">'+foodNumber(totals.kcal," kcal")+' · '+foodNumber(totals.protein," g di proteine")+'</p>':'')+
-    '<label class="nutrition-label" for="meal-'+key+'">Alimenti e quantità</label><textarea id="meal-'+key+'" rows="3" maxlength="800"'+
+  return '<details class="meal-box nutrition-meal" name="nutrition-meals" id="meal-panel-'+key+'">'+
+    '<summary><span>'+label+'</span>'+
+    (saved?'<small>'+foodNumber(totals.kcal," kcal")+' · '+foodNumber(totals.protein," g prot.")+'</small>':
+      draft?'<small>Bozza</small>':'')+'</summary><div class="meal-body">'+
+    '<label class="nutrition-label" for="meal-'+key+'">Cosa hai mangiato?</label><textarea id="meal-'+key+'" rows="2" maxlength="800"'+
     ' placeholder="Es. 100 g di yogurt greco e 20 g di mandorle" oninput="updateMealText(\''+key+'\',this.value)">'+
     foodValue(analyzedText)+'</textarea><div class="nutrition-actions">'+
     '<button type="button" class="btn primary" onclick="analyzeFood(\''+key+'\')">Stima nutrienti</button>'+
     (meal?.items?.length?'<button type="button" class="btn" onclick="reviewSavedMeal(\''+key+'\')">Rivedi salvato</button>':'')+'</div>'+
-    '<div id="review-'+key+'"></div></section>';
+    '<div id="review-'+key+'"></div></div></details>';
 }
 
 function setFoodDate(value) {
@@ -190,9 +195,9 @@ function reviewSavedMeal(key) {
 function renderMealReview(key,items) {
   const checkGluten=state.nutritionProfile?.gluten;
   const statusId="meal-review-status-"+key;
-  let html='<form class="nutrition-review" oninput="refreshMealReview(this,\''+key+'\')" onsubmit="saveMealReview(event,\''+key+'\')"><h4>Controlla la stima</h4>'+
+  let html='<form class="nutrition-review" oninput="refreshMealReview(this,\''+key+'\')" onsubmit="saveMealReview(event,\''+key+'\')">'+
     '<p class="nutrition-saved" id="meal-review-total-'+key+'">'+reviewTotalHtml(items)+'</p>'+
-    '<p class="compact-note">Correggi le porzioni o i valori per 100 g/ml prima di salvare.</p>';
+    '<p class="compact-note">Controlla le quantità. Apri l’etichetta solo per correggere i valori del prodotto.</p>';
   for(const [i,item] of items.entries()) {
     const values=nutritionModel.NUTRIENT_LABELS;
     const hasMissingCore=!nutritionModel.validNumber(item.values[0])||!nutritionModel.validNumber(item.values[1]);
@@ -200,10 +205,10 @@ function renderMealReview(key,items) {
       '<input type="hidden" name="name-'+i+'" value="'+foodValue(item.name)+'">'+
       '<input type="hidden" name="assumption-'+i+'" value="'+foodValue(item.assumption)+'">'+
       '<input type="hidden" name="gluten-'+i+'" value="'+(item.glutenCheck?'1':'')+'">'+
-      '<label>Quantità (g o ml)<input type="number" name="quantity-'+i+'" min="0" max="20000" step="any" required value="'+foodValue(item.quantity)+'"></label>'+
+      '<label class="meal-quantity">Quantità (g/ml)<input type="number" name="quantity-'+i+'" min="0" max="20000" step="any" required value="'+foodValue(item.quantity)+'"></label>'+
       (item.assumption?'<p class="compact-note">'+escapeHtml(item.assumption)+'</p>':'')+
       (checkGluten&&item.glutenCheck?'<p class="nutrition-gluten">Verifica sulla confezione la dicitura «senza glutine».</p>':'')+
-      '<details'+(hasMissingCore?' open':'')+'><summary>Valori per 100 g/ml</summary><div class="nutrition-grid">'+
+      '<details'+(hasMissingCore?' open':'')+'><summary>'+(hasMissingCore?'Aggiungi i valori dell’etichetta':'Modifica valori da etichetta')+'</summary><div class="nutrition-grid">'+
       values.map((value,j)=>'<label>'+value+'<input type="number" min="0" max="'+(j?100:1000)+'" step="any" name="value-'+i+'-'+j+
         '" value="'+foodValue(item.values[j])+'"></label>').join("")+'</div></details>'+
       '</fieldset>';
@@ -240,7 +245,7 @@ function saveMealReview(event,key) {
   const items=readMealReview(event.currentTarget);
   const summed=nutritionModel.sumItems(items);
   if(!summed.protein.complete||!summed.kcal.complete) {
-    document.getElementById("meal-review-status-"+key).textContent="Per ciascun alimento aggiungi almeno quantità, kcal e proteine. Inserisci 0 quando indicato in etichetta.";
+    document.getElementById("meal-review-status-"+key).textContent="Aggiungi kcal e proteine dove mancano. Inserisci 0 quando indicato in etichetta.";
     return;
   }
   const totals=Object.fromEntries(Object.entries(summed).map(([field,result])=>[field,result.complete?result.value:null]));
@@ -251,6 +256,7 @@ function saveMealReview(event,key) {
   if(state.foodDrafts?.[date])delete state.foodDrafts[date][key];
   queueFoodWrite(date,key,{calories:totals.kcal,protein:totals.protein,meal_detail:detail});
   renderMain();
+  document.querySelector("#meal-panel-"+key+" > summary")?.focus();
   setNutritionStatus(navigator.onLine?"Pasto salvato. Sincronizzazione in corso.":"Pasto salvato offline.");
 }
 

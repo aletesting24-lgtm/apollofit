@@ -61,6 +61,47 @@
 .nutrition-review fieldset { min-width: 0; border: 1px solid #334964; border-radius: 10px; padding: 10px; margin: 12px 0; }
 .nutrition-review legend { font-weight: 700; overflow-wrap: anywhere; }
 #nutrition-status:empty { display: none; }
+.nutrition-overview h2, .form-progress h2 { font-size: 1.25rem; margin: 0 0 10px; }
+.nutrition-meals-heading { margin: 16px 3px 8px; }
+.nutrition-extra summary, .nutrition-meal > summary, .form-progress-entry > summary { cursor: pointer; min-height: 48px; }
+.nutrition-extra summary, .form-progress-entry > summary { padding: 12px 0; color: #b7e7fa; }
+.nutrition-meal { padding: 0; }
+.nutrition-meal > summary {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) max-content 14px;
+  align-items: center;
+  gap: 8px;
+  padding: 13px;
+  color: var(--text);
+  font-weight: 750;
+  list-style: none;
+}
+.nutrition-meal > summary::-webkit-details-marker { display:none; }
+.nutrition-meal > summary::after { content: "⌄"; grid-column: 3; color: #b7e7fa; }
+.nutrition-meal[open] > summary::after { content: "⌃"; }
+.nutrition-meal > summary small { color: #b7e7fa; font-weight: 600; }
+.meal-body { padding: 0 13px 13px; }
+.meal-body textarea { min-height: 72px; }
+.nutrition-review fieldset { margin: 8px 0; }
+.nutrition-review .meal-quantity { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.nutrition-review .meal-quantity input { width: 110px; margin: 0; }
+.nutrition-review fieldset p { margin: 5px 0; }
+.form-compare { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.form-compare caption { text-align: left; color: var(--muted); font-size: .85rem; margin: 0 0 8px; }
+.form-compare th, .form-compare td { text-align: left; padding: 7px 4px; border-bottom: 1px solid #334964; overflow-wrap: anywhere; }
+.form-compare thead th { color: #b7e7fa; font-size: .81rem; }
+.form-compare small, .form-progress dd small, .form-supplements span { display: block; font-size: .8rem; color: var(--muted); }
+.form-progress h3 { margin: 12px 0 6px; }
+.form-progress input, .form-progress select {
+  width: 100%; min-height: 48px; display: block; margin: 4px 0 8px; padding: 8px;
+  font: inherit; font-size: 16px; color: var(--text); color-scheme: dark; background: #101d31;
+  border: 1px solid #334964; border-radius: 9px;
+}
+.form-progress-entry { border-top: 1px solid #334964; }
+.form-progress-entry form { padding-bottom: 8px; }
+.form-supplements { list-style: none; padding: 0; margin: 0 0 8px; }
+.form-supplements li { padding: 6px 0; overflow-wrap: anywhere; }
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; border:0; }
 
 @media (max-width: 767px) {
   :root { --mobile-nav-height: 68px; --workout-actions-height: 76px; }
