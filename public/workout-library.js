@@ -26,6 +26,11 @@ function renderLibrary(main) {
     main.innerHTML = html + templateEditorHtml(state.libraryDraft);
     return;
   }
+  if (state.libraryGenerator) {
+    main.innerHTML = html + generatorFormHtml(state.generatorSelection);
+    return;
+  }
+  html += '<div class="card-box"><button type="button" class="btn primary" onclick="showWorkoutGenerator(true)">Genera allenamento</button></div>';
   if (!state.templates.length) {
     main.innerHTML = html + '<div class="card-box"><p>Nessun modello disponibile.</p>' +
       '<button class="btn" onclick="refreshAppData()">Ricarica libreria</button></div>';
@@ -34,8 +39,10 @@ function renderLibrary(main) {
   for (const [index, template] of state.templates.entries()) {
     const definition = template.definition;
     const sessions = definition.sessions.filter((session) => session.kind === "workout");
-    const summary = [WORKOUT_CATEGORIES[template.category], template.primary_sport?.replace(/_/g," "),
-      sessions.length + (sessions.length === 1 ? " seduta" : " sedute")].filter(Boolean).join(" · ");
+    const goal = definition.generation?.goal;
+    const summary = [generatorModel.GENERATOR_GOALS[goal] ?? WORKOUT_CATEGORIES[template.category], template.primary_sport?.replace(/_/g," "),
+      sessions.length + (sessions.length === 1 ? " seduta" : " sedute"),
+      template.primary_sport==="trail_running" && goal==="definizione" ? "Trail extra" : ""].filter(Boolean).join(" · ");
     html += '<details class="card-box recovery-session"' + (index === 0 ? ' open' : '') + '><summary><strong>' +
       escapeHtml(template.name) + '</strong></summary><p class="compact-note">' + escapeHtml(summary) + '</p>';
     for (const [sessionIndex, session] of definition.sessions.entries()) {
@@ -45,6 +52,79 @@ function renderLibrary(main) {
     html += '<p><button type="button" class="btn primary" onclick="duplicateTemplate(' + index + ')">Duplica modello</button></p></details>';
   }
   main.innerHTML = html;
+}
+
+function showWorkoutGenerator(open) {
+  state.libraryGenerator = open;
+  saveLocal();
+  renderMain();
+}
+
+function generatorOptions(options,selected) {
+  return Object.entries(options).map(([key,label]) => '<option value="' + escapeHtml(key) + '"' +
+    (selected===key ? ' selected' : '') + '>' + escapeHtml(label) + '</option>').join("");
+}
+
+function goalOptions(sport,selected) {
+  return generatorOptions(Object.fromEntries(generatorModel.SPORT_GOALS[sport].map((key) =>
+    [key,generatorModel.GENERATOR_GOALS[key]])),selected);
+}
+
+function updateGeneratorGoals(sport) {
+  const field = document.getElementById("generator-goal");
+  field.innerHTML = goalOptions(sport,field.value);
+  document.getElementById("generator-phase-field").hidden = sport!=="snowboard";
+}
+
+function generatorFormHtml(saved={}) {
+  const sport = Object.hasOwn(generatorModel.GENERATOR_SPORTS,saved.sport) ? saved.sport : "trail_running";
+  let html = '<form class="template-editor card-box" onsubmit="createGeneratedDraft(event)"><h3>Genera allenamento</h3>' +
+    '<p class="compact-note">Ogni seduta ha un massimo stimato di 45 minuti. Il trail resta extra quando scegli Definizione full body.</p>' +
+    '<div class="field"><label>Sport<select name="sport" onchange="updateGeneratorGoals(this.value)">' +
+    generatorOptions(generatorModel.GENERATOR_SPORTS,sport) + '</select></label></div>' +
+    '<div class="field"><label>Obiettivo<select id="generator-goal" name="goal">' + goalOptions(sport,saved.goal) + '</select></label></div>' +
+    '<div class="field"><label>Giorni a settimana<select name="days">' +
+    generatorOptions({1:"1 giorno",2:"2 giorni",3:"3 giorni"},String(saved.days??3)) + '</select></label></div>' +
+    '<div class="field" id="generator-phase-field"' + (sport==="snowboard" ? '' : ' hidden') + '><label>Fase<select name="phase">' +
+    generatorOptions({in_stagione:"In stagione",prestagione:"Prestagione"},saved.phase??"in_stagione") + '</select></label></div>' +
+    '<fieldset class="generator-choices"><legend>Attrezzatura disponibile</legend><p class="compact-note">Il corpo libero è sempre disponibile.</p>';
+  for (const [key,label] of Object.entries(generatorModel.GENERATOR_EQUIPMENT)) {
+    html += '<label><input type="checkbox" name="equipment" value="' + key + '"' +
+      (saved.equipment?.includes(key) ? ' checked' : '') + '> ' + label + '</label>';
+  }
+  html += '</fieldset><details class="recovery-session"><summary>Escludi esercizi</summary><div class="generator-choices">';
+  for (const item of generatorModel.GENERATOR_EXERCISES) {
+    html += '<label><input type="checkbox" name="excluded" value="' + item.key + '"' +
+      (saved.excluded?.includes(item.key) ? ' checked' : '') + '> ' + item.name + '</label>';
+  }
+  return html + '</div></details><p><button class="btn primary" type="submit">Genera anteprima</button> ' +
+    '<button class="btn" type="button" onclick="showWorkoutGenerator(false)">Annulla</button></p>' +
+    '<p id="generator-status" class="status-line" role="status"></p></form>';
+}
+
+function createGeneratedDraft(event) {
+  event.preventDefault();
+  const fields = new FormData(event.currentTarget);
+  const selection = {
+    sport:fields.get("sport"),goal:fields.get("goal"),days:Number(fields.get("days")),phase:fields.get("phase"),
+    equipment:fields.getAll("equipment"),excluded:fields.getAll("excluded"),
+  };
+  state.generatorSelection = selection;
+  saveLocal();
+  try {
+    const definition = generatorModel.generateWorkoutTemplate(selection);
+    state.libraryDraft = { id:crypto.randomUUID(), copiedFrom:null, definition };
+    state.libraryGenerator = false;
+    saveLocal();
+    renderMain();
+  } catch (error) {
+    document.getElementById("generator-status").textContent = error.message;
+  }
+}
+
+function reviewTimeLabel(session,cap) {
+  const minutes = Math.ceil(generatorModel.estimateSessionSeconds(session)/60);
+  return " · " + minutes + " min stimati" + (minutes>cap ? " · supera "+cap+" min" : "");
 }
 
 function openTemplateSession(index, sessionIndex) {
@@ -96,6 +176,9 @@ function editTemplateExercise(s,b,e,field,value) {
     exercise.tracking = value === "seconds" ? "time" : "load_reps";
   } else if (field === "per_side") exercise.target.per_side = value;
   else exercise.target[field] = Number(value);
+  const definition = state.libraryDraft.definition;
+  const duration = document.getElementById("template-time-"+s);
+  if (definition.generation && duration) duration.textContent = reviewTimeLabel(definition.sessions[s],definition.generation.max_minutes);
   saveLocal();
 }
 
@@ -136,7 +219,12 @@ function cancelTemplateDraft() {
 
 function templateEditorHtml(draft) {
   const definition = draft.definition;
-  let html = '<form class="template-editor" onsubmit="saveTemplateCopy(event)"><div class="card-box"><h3>Nuovo modello</h3>' +
+  const generation = definition.generation;
+  let html = '<form class="template-editor" onsubmit="saveTemplateCopy(event)"><div class="card-box"><h3>' +
+    (generation ? "Anteprima da rivedere" : "Nuovo modello") + '</h3>' +
+    (generation ? '<p class="compact-note">Controlla ogni seduta e le proposte nuove. Le stime comprendono riscaldamento, pause, cambi e tre minuti di margine.</p>' : '') +
+    (definition.sports.primary==="trail_running" && generation?.goal==="definizione" ?
+      '<p class="compact-note">L’uscita trail resta fuori dalle sedute full body.</p>' : '') +
     '<div class="field"><label>Nome<input required maxlength="100" value="' + escapeHtml(definition.name) +
     '" oninput="setTemplateInfo(\'name\',this.value)"></label></div>' +
     '<div class="field"><label>Categoria<select onchange="setTemplateInfo(\'category\',this.value)">';
@@ -146,17 +234,21 @@ function templateEditorHtml(draft) {
   html += '</select></label></div><div class="field"><label>Sport<input maxlength="60" value="' +
     escapeHtml(definition.sports.primary || "") + '" oninput="setTemplateInfo(\'sport\',this.value)"></label></div></div>';
   for (const [s,session] of definition.sessions.entries()) {
-    html += '<details id="template-day-' + s + '" class="card-box recovery-session"><summary>' + escapeHtml(session.name) + '</summary>' +
+    html += '<details id="template-day-' + s + '" class="card-box recovery-session"' + (generation && s===0 ? ' open' : '') +
+      '><summary>' + escapeHtml(session.name) + (generation ? '<span id="template-time-' + s + '">' +
+      escapeHtml(reviewTimeLabel(session,generation.max_minutes)) + '</span>' : '') + '</summary>' +
       '<div class="field"><label>Titolo seduta<input required maxlength="100" oninvalid="this.closest(\'details\').open=true" value="' + escapeHtml(session.name) +
       '" oninput="editTemplateSession(' + s + ',\'name\',this.value)"></label></div>';
     for (const [b,block] of session.blocks.entries()) {
       if (block.kind==="superset") html += '<p class="compact-note">Superserie</p>';
       for (const [e,exercise] of block.exercises.entries()) {
         const args = s + "," + b + "," + e;
+        const catalogItem = generation && generatorModel.GENERATOR_EXERCISES.find((item)=>item.key===exercise.exercise_key);
         const field = (label,key,value,min,max) => '<label>' + label + '<input type="number" min="' + min +
           '" max="' + max + '" value="' + (value ?? "") + '" oninput="editTemplateExercise(' + args + ',\'' + key + '\',this.value)"></label>';
         html += '<div class="history-exercise"><div class="field"><label>Esercizio<input required maxlength="100" oninvalid="this.closest(\'details\').open=true" value="' + escapeHtml(exercise.name) +
           '" oninput="editTemplateExercise(' + args + ',\'name\',this.value)"></label></div>' +
+          (catalogItem && !catalogItem.known ? '<p class="compact-note">Proposta nuova rispetto a Snowboard A/B/C</p>' : '') +
           '<div class="set-entry">' + field("Serie","sets",exercise.sets,1,100) +
           field("Da","min",exercise.target.min,1,9999) + field("A","max",exercise.target.max,1,9999) + '</div>' +
           '<div class="field"><label>Unità<select onchange="editTemplateExercise(' + args + ',\'unit\',this.value)">' +
@@ -192,6 +284,17 @@ async function saveTemplateCopy(event) {
       [exercise.sets,exercise.target.min,exercise.target.max].every((value) => Number.isInteger(value) && value>0) &&
       exercise.sets<=100 && exercise.target.min<=exercise.target.max)));
   if (!valid) { status.textContent = "Controlla titoli, esercizi, serie e intervalli della copia."; return; }
+  if (definition.generation) {
+    const cap = definition.generation.max_minutes;
+    const longSession = definition.sessions.find((session)=>generatorModel.estimateSessionSeconds(session)>cap*60);
+    if (longSession) {
+      status.textContent = "La stima di " + longSession.name + " supera " + cap + " minuti. Riduci il lavoro previsto nella seduta.";
+      return;
+    }
+    for (const session of definition.sessions) for (const block of session.blocks) {
+      block.prescription_text = generatorModel.formatBlockPrescription(block);
+    }
+  }
   const account = currentUser.id;
   definition.slug = "modello-" + draft.id;
   definition.version = 1;
