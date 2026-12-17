@@ -14,7 +14,7 @@ function activeWorkout() {
     const day = template && model.templateSession(template, selection.code);
     return day ? { day, key: template.id + ":" + selection.code, code: selection.code, template } : null;
   }
-  const day = PROGRAM[tab];
+  const day = Object.hasOwn(PROGRAM,tab)?PROGRAM[tab]:null;
   if (!day) return null;
   const template = state.templates.find((item) => item.slug === BASE_WORKOUT_SLUG && item.version === 1);
   return { day, key: tab, code: tab, template };

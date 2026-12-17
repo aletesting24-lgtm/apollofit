@@ -319,10 +319,9 @@ function saveMealReview(event,key) {
   storeMeal(key,document.getElementById("meal-"+key).value.trim(),items,summed);
 }
 
-function storeMeal(key,text,items,summed=nutritionModel.sumItems(items)) {
+function storeMeal(key,text,items,summed=nutritionModel.sumItems(items),date=state.currentDay||todayKey()) {
   const partial=!summed.protein.complete||!summed.kcal.complete;
   const totals=Object.fromEntries(Object.entries(summed).map(([field,result])=>[field,result.value]));
-  const date=state.currentDay||todayKey();
   const detail={text,items,totals,partial};
   getFoodDay(date).meals[key]=detail;
   if(state.foodDrafts?.[date])delete state.foodDrafts[date][key];
@@ -353,6 +352,7 @@ function saveNutritionProfile(event) {
   const form=new FormData(event.currentTarget);
   const profile={age:Number(form.get("age")),weight:Number(form.get("weight")),height:Number(form.get("height")),
     sex:form.get("sex"),movement:form.get("movement"),gluten:form.has("gluten")};
+  if(state.nutritionProfile?.proteinTracker)profile.proteinTracker=state.nutritionProfile.proteinTracker;
   state.nutritionProfile=profile;
   nutritionPending().profile={id:currentUser.id,weight:profile.weight,nutrition_profile:profile};
   saveLocal();

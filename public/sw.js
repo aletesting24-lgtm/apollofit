@@ -1,6 +1,7 @@
-const CACHE = "apollofit-shell-v9";
+const CACHE = "apollofit-shell-v10";
 const FILES = ["/", "/app-config.js", "/apollo-runtime.js", "/workout-library.js", "/workout-model.mjs", "/workout-generator.mjs", "/exercise-guidance.mjs", "/nutrition-diary.js", "/nutrition.mjs", "/form-progress.js", "/form-progress.mjs", "/mobile.css", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 const SUPABASE_LIBRARY = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.90.1/dist/umd/supabase.js";
+FILES.push("/?app=proteine","/app-entry.js","/app-shell.js","/home.js","/protein-tracker.js","/proteine.webmanifest");
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
@@ -24,7 +25,7 @@ self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
   const cachedAsset = request.url === SUPABASE_LIBRARY
-    || (url.origin === self.location.origin && FILES.includes(url.pathname) && !url.search);
+    || (url.origin === self.location.origin && FILES.includes(url.pathname + url.search));
   if (request.method !== "GET" || !cachedAsset) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
