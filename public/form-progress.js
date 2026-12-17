@@ -1,14 +1,26 @@
+function currentFormProgress() {
+  return formProgressModel.formProgress(todayKey(),timeZone,state.food,workoutSessions(),state.nutritionProfile,state.garminRows);
+}
+
+const formChartMetrics={weight:"Peso",force:"Forza",energy:"Energia nei giorni di allenamento",protein:"Proteine"};
+
 function formProgressHtml() {
-  const today=todayKey(), progress=formProgressModel.formProgress(today,timeZone,state.food,workoutSessions());
+  const today=todayKey(), progress=currentFormProgress();
   const [recent,prior]=progress.windows;
   const selected=progress.exercises.find(exercise=>exercise.key===state.progressExercise)??progress.exercises[0];
   const supplements=recent.supplements.concat(prior.supplements);
   const pending=nutritionPending();
   const dateLabels=progress.windows.map(({start,end})=>formShortDate(start)+" – "+formShortDate(end));
+  const metric=state.progressMetric??"weight";
   const cell=(value,unit)=>value.count?
     foodNumber(value.average,unit)+'<small>'+value.count+(value.count===1?' giorno':' giorni')+'</small>':'—';
   return '<section class="card-box form-progress" aria-labelledby="form-progress-title">'+
     '<h2 id="form-progress-title">Peso, forza e alimentazione</h2>'+
+    '<div id="forma-summary">'+formSummaryHtml(progress,selected)+'</div>'+
+    '<h3>Andamento su 8 settimane</h3>'+
+    '<label for="forma-metric">Mostra nel grafico</label><select id="forma-metric" onchange="selectFormMetric(this.value)">'+
+    Object.entries(formChartMetrics).map(([key,label])=>'<option value="'+key+'"'+(key===metric?' selected':'')+'>'+label+'</option>').join("")+
+    '</select><div id="forma-chart">'+formChartHtml(progress,selected,metric)+'</div>'+
     '<table class="form-compare"><caption>Confronto degli ultimi 7 giorni con i 7 precedenti</caption><thead><tr>'+
     '<th scope="col">Media</th><th scope="col">'+dateLabels[1]+'</th><th scope="col">'+dateLabels[0]+'</th></tr></thead><tbody>'+
     [["Peso","weight"," kg"],["Calorie","calories"," kcal"],["Proteine","protein"," g"]].map(([label,key,unit])=>
@@ -45,6 +57,58 @@ function formShortDate(value) {
   return day+"/"+month;
 }
 
+function formSummaryHtml(progress,exercise) {
+  const {weight,force,energy}=formProgressModel.progressSummary(progress,exercise);
+  const weightText=weight?'<strong>'+({stable:"Sostanzialmente stabile",up:"In aumento",down:"In calo"}[weight.status])+
+    '</strong> · '+foodNumber(weight.from," kg")+' → '+foodNumber(weight.to," kg"):
+    "Servono almeno 2 pesate in ciascuna di 2 settimane.";
+  const forceText=force?'<strong>'+({stable:"Stabile",up:"In miglioramento",down:"In calo",mixed:"Carico e ripetizioni cambiano in direzioni diverse"}[force.status])+
+    '</strong> · '+escapeHtml(exercise.name)+'<br>'+formSetLabel(force.first)+' → '+formSetLabel(force.latest):
+    "Servono serie con kg e ripetizioni dello stesso esercizio in 2 settimane.";
+  const energyText=energy.status?'<strong>'+({below:"Sotto la stima",near:"Vicino alla stima",above:"Sopra la stima"}[energy.status])+
+    '</strong> · '+foodNumber(Math.round(energy.actual))+' vs '+foodNumber(Math.round(energy.target)," kcal/giorno")+
+    '<br>'+energy.count+' giornate complete con Garmin negli ultimi 14 giorni.':
+    "Servono 3 giornate complete con calorie Garmin negli ultimi 14 giorni ("+energy.count+"/3).";
+  return '<dl class="forma-summary-list">'+[["Peso",weightText],["Forza",forceText],["Energia e allenamento",energyText]]
+    .map(([label,body])=>'<div><dt>'+label+'</dt><dd>'+body+'</dd></div>').join("")+'</dl>';
+}
+
+function formSetLabel(set) {
+  return foodNumber(set.kg," kg")+" × "+set.reps+" rip.";
+}
+
+function formChartHtml(progress,exercise,metric) {
+  const unit={weight:" kg",force:" kg",energy:" kcal",protein:" g"}[metric];
+  const points=progress.windows.map((week,index)=>{
+    const set=exercise?.periods[index];
+    if(metric==="force")return {date:week.start,value:set?.kg??null,description:set?formSetLabel(set):""};
+    if(metric==="energy"){
+      const count=week.trainingEnergy.length;
+      const mean=key=>count?Math.round(week.trainingEnergy.reduce((sum,day)=>sum+day[key],0)/count):null;
+      return {date:week.start,value:mean("actual"),reference:mean("target"),count};
+    }
+    return {date:week.start,value:week.metric[metric].average,count:week.metric[metric].count};
+  }).reverse();
+  const values=points.flatMap(({value,reference})=>[value,reference].filter(Number.isFinite));
+  if(!values.length)return '<p class="compact-note">Quando avrai dati, qui compariranno le settimane registrate.</p>';
+  const isWeight=metric==="weight";
+  const low=isWeight?Math.floor(Math.min(...values))-1:0;
+  const high=Math.max(low+1,Math.ceil(Math.max(...values))+(isWeight?1:0));
+  const height=value=>((value-low)/(high-low)*100).toFixed(2)+"%";
+  const bar=(value,variant)=>Number.isFinite(value)?'<span class="forma-chart-bar '+variant+'" style="--height:'+height(value)+'"></span>':'';
+  return '<figure class="forma-chart-figure"><figcaption>'+formChartMetrics[metric]+
+    (metric==="force"&&exercise?" · "+escapeHtml(exercise.name):"")+
+    ' · scala '+foodNumber(low)+'–'+foodNumber(high,unit)+'</figcaption>'+
+    '<div class="forma-chart-plot" aria-hidden="true">'+points.map(point=>'<div class="forma-chart-week"><div class="forma-chart-bars">'+
+      bar(point.value,"")+(metric==="energy"?bar(point.reference,"reference"):"")+'</div><small>'+formShortDate(point.date)+'</small></div>').join("")+'</div>'+
+    (metric==="energy"?'<p class="compact-note forma-chart-legend"><span>■ Registrate</span><span>■ Mantenimento stimato</span></p>':'')+
+    '<details class="forma-chart-values"><summary>Valori delle settimane</summary><ul>'+points.map(point=>
+      '<li><span>Dal '+formShortDate(point.date)+'</span><span>'+
+      (point.value==null?"—":point.description||foodNumber(point.value,unit)+
+        (point.reference==null?"":" / "+foodNumber(point.reference,unit))+' · '+point.count+(point.count===1?' giorno':' giorni'))+
+      '</span></li>').join("")+'</ul></details></figure>';
+}
+
 function formExerciseHtml(exercise, dateLabels) {
   return '<dl class="nutrition-totals">'+[1,0].map(index=>{
     const set=exercise.periods[index];
@@ -56,10 +120,21 @@ function formExerciseHtml(exercise, dateLabels) {
 function selectFormExercise(key) {
   state.progressExercise=key;
   saveLocal();
-  const progress=formProgressModel.formProgress(todayKey(),timeZone,state.food,workoutSessions());
+  const progress=currentFormProgress();
   const exercise=progress.exercises.find(entry=>entry.key===key);
   if(exercise)document.getElementById("forma-exercise-result").innerHTML=formExerciseHtml(exercise,
     progress.windows.map(({start,end})=>formShortDate(start)+" – "+formShortDate(end)));
+  document.getElementById("forma-summary").innerHTML=formSummaryHtml(progress,exercise);
+  if(state.progressMetric==="force")document.getElementById("forma-chart").innerHTML=formChartHtml(progress,exercise,"force");
+}
+
+function selectFormMetric(key) {
+  if(!Object.hasOwn(formChartMetrics,key))return;
+  state.progressMetric=key;
+  saveLocal();
+  const progress=currentFormProgress();
+  const exercise=progress.exercises.find(item=>item.key===state.progressExercise)??progress.exercises[0];
+  document.getElementById("forma-chart").innerHTML=formChartHtml(progress,exercise,key);
 }
 
 function saveFormWeight(event) {
