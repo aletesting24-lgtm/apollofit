@@ -12,9 +12,14 @@ const foods = [
   ["yogurt greco intero|yogurt greco 5%",97,9,4,5,0,125],
   ["yogurt bianco|yogurt",61,3.5,4.7,3.3,0,125],
   ["muesli",370,10,66,8,8,30],
+  ["muesli senza glutine",394,9.5,57.7,14.3,5.3,30],
   ["mandorle|mandorla",579,21.2,21.6,49.9,12.5,20,1.2],
   ["noci|noce",654,15.2,13.7,65.2,6.7,20,4],
   ["biscotti secchi|biscotti|biscotto",440,7,72,13,2.5,24,8],
+  ["biscotti secchi senza glutine|biscotti senza glutine|biscotto senza glutine",447,4.4,73.5,16.7,1.9,24,8],
+  ["fette biscottate senza glutine|fetta biscottata senza glutine",368,9.2,74.3,2.3,6.4,30,10],
+  ["gallette di riso|galletta di riso",387,8,81,3,4,24,8],
+  ["skyr naturale|skyr bianco|skyr",63,11,4,.2,0,150],
   ["fiocchi di avena|avena",379,13.2,67.7,6.5,10.1,40],
   ["banana|banane",89,1.1,22.8,.3,2.6,120,120],
   ["mela|mele",52,.3,13.8,.2,2.4,150,150],
@@ -55,6 +60,9 @@ const foods = [
 ].map(([aliases,...values])=>({aliases:aliases.split("|"),values:values.slice(0,5),portion:values[5],piece:values[6]}));
 
 const aliases = foods.flatMap(food=>food.aliases.map(alias=>({food,alias}))).sort((a,b)=>b.alias.length-a.alias.length);
+const normalMealText=text=>text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+  .replace(/\byou?gh?urt\b/g,"yogurt");
+const regexLiteral=text=>text.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
 const genericNames = {
   "yogurt greco":"Yogurt greco 0%", "latte":"Latte parzialmente scremato", "pasta":"Pasta secca",
   "pasta integrale":"Pasta integrale secca", "riso":"Riso crudo", "pollo":"Pollo cotto",
@@ -70,10 +78,13 @@ const number = value=>words[value]??Number(String(value).replace(",","."));
 const round = value=>Math.round(value*10)/10;
 export const validNumber = value=>value!==null && value!==undefined && String(value).trim()!=="" && Number.isFinite(Number(value)) && Number(value)>=0;
 
-export function interpretMeal(text) {
-  return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/\byougurt\b/g,"yogurt")
+export function interpretMeal(text,products=[]) {
+  const productAliases=products.filter(item=>item?.code&&item.name&&item.values?.length===5)
+    .map(item=>({alias:normalMealText(item.name),food:{values:item.values,portion:item.quantity||100,product:item}}))
+    .sort((a,b)=>b.alias.length-a.alias.length);
+  return normalMealText(text).replace(/^(?:ho mangiato|a colazione ho preso|colazione)\s*[:–-]?\s+/,"")
     .split(/\s*(?:[+;\n]+|,(?!\d)|\.(?!\d)|\s+(?:con|e|piu)\s+)\s*/).filter(Boolean).map(part=>{
-      const match = aliases.find(({alias})=>new RegExp("(^|\\W)"+alias+"($|\\W)").test(part));
+      const match = [...productAliases,...aliases].find(({alias})=>new RegExp("(^|\\W)"+regexLiteral(alias)+"($|\\W)").test(part));
       const measured=part.match(metric), serving=part.match(household), count=part.match(pieces);
       let quantity=null, assumption="";
       if(measured) {
@@ -100,10 +111,15 @@ export function interpretMeal(text) {
       const label=match?(genericNames[match.alias]||match.alias):part;
       const name=label[0].toUpperCase()+label.slice(1);
       const glutenCheck=/\b(muesli|avena|biscott\w*|pane|pasta|farina|pizza|cracker\w*|cereali|salsa|salse|impanat\w*|barrett\w*|granola)\b/.test(part);
-      const useLabel=glutenCheck&&/\bsenza glutine\b/.test(part);
-      return {name:useLabel?name+" senza glutine":name,quantity,glutenCheck,
+      const glutenFree=/\bsenza glutine\b/.test(part);
+      const product=match?.food.product;
+      const gfEstimate=glutenFree&&!product&&match?.alias.endsWith("senza glutine");
+      const useLabel=glutenFree&&!gfEstimate&&!product;
+      return {name:product?.name||(useLabel&&match?name+" senza glutine":name),quantity,glutenCheck:glutenCheck||Boolean(product),
+        ...(product?{code:product.code}:{}),
         values:match&&!useLabel?[...match.food.values]:NUTRIENTS.map(()=>null),
-        assumption:[assumption,useLabel?"Usa i valori del prodotto senza glutine.":!match?"Usa i valori dell’etichetta per 100 g o 100 ml.":""].filter(Boolean).join(" ")};
+        assumption:[assumption,product?"Valori del prodotto scansionato.":gfEstimate?"Stima per la versione senza glutine.":
+          useLabel||!match?"Valori non disponibili. Usa l’etichetta oppure salva i dati disponibili.":""].filter(Boolean).join(" ")};
     });
 }
 

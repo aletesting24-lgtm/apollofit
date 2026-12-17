@@ -141,12 +141,13 @@ function renderFood(main) {
   const firstDraft=nutritionModel.MEALS.find(([key])=>drafts?.[key]?.trim())?.[0];
   html+=nutritionModel.MEALS.map(([key,label])=>foodMealHtml(key,label,day.meals[key],drafts?.[key],key===firstDraft,
     Boolean(pending.meals[date+":"+key]))).join("");
-  const canComplete=totals.kcal>0&&!firstDraft&&!Object.values(day.meals).some(meal=>meal.partial);
-  html+='<div class="card-box nutrition-close-day"><strong>'+ (day.complete?"Giornata completa":"Giornata da completare")+'</strong>'+
-    '<p class="compact-note">'+(day.complete?"Forma usa questa giornata se Garmin ha calorie di attività.":canComplete?
-      "Quando hai registrato tutto, conferma la giornata per il confronto con Garmin.":"Salva tutti i pasti consumati e completa i valori mancanti.")+'</p>'+
-    (day.complete||canComplete?'<button class="btn" type="button" onclick="toggleFoodDayComplete()">'+
-    (day.complete?"Riapri giornata":"Segna giornata completa")+'</button>':'')+'</div>';
+  const savedMeals=Object.keys(day.meals).length;
+  const partial=Object.values(day.meals).some(meal=>meal.partial);
+  html+='<div class="card-box nutrition-close-day"><strong>'+ (day.complete?"Giornata chiusa":"Diario ancora aperto")+'</strong>'+
+    '<p id="food-day-hint" class="compact-note" role="status">'+(day.complete?(partial?"Giornata chiusa con valori parziali.":"Giornata confermata per il riepilogo di Forma."):
+      (savedMeals?savedMeals+" "+(savedMeals===1?"pasto registrato.":"pasti registrati."):"Aggiungi almeno un pasto."))+'</p>'+
+    '<button class="btn'+(day.complete?'':' primary')+'" type="button" onclick="toggleFoodDayComplete()">'+
+    (day.complete?"Riapri giornata":"Fine pasti")+'</button></div>';
   html+=foodProfileHtml(profile);
   if(profile.gluten)html+='<details class="card-box nutrition-method"><summary>Controllo glutine attivo</summary><p>Per i prodotti a rischio verifica l’etichetta e considera la contaminazione in preparazione. <a href="https://www.celiachia.it/dieta-senza-glutine/labc-della-dieta-del-celiaco/" target="_blank" rel="noopener">Guida AIC</a></p></details>';
   const old=day.meals.spuntini;
@@ -156,9 +157,10 @@ function renderFood(main) {
     '<textarea id="food-notes" maxlength="2000" oninput="keepFoodDraft(\'notes\',this.value)">'+foodValue(state.foodDrafts?.[date]?.notes??day.notes)+
     '</textarea><button type="button" class="btn" onclick="saveFoodNotes()">Salva note</button></details>'+
     '<details class="card-box nutrition-method"><summary>Come sono calcolate le stime</summary>'+
-    '<p>Gli alimenti comuni usano valori indicativi per 100 g o 100 ml. Per il tuo prodotto puoi inserire quelli della confezione. I totali includono i pasti salvati e i valori disponibili.</p>'+
+    '<p>Gli alimenti comuni usano valori indicativi per 100 g o 100 ml. Per i prodotti scansionati si usano i dati di Open Food Facts. In caso di valori mancanti, i totali sono parziali.</p>'+
     '<p>Il riferimento proteico è 1,4–2 g/kg per adulti fisicamente attivi. Il mantenimento usa Mifflin–St Jeor e il movimento quotidiano. Le calorie Garmin vengono aggiunte dopo aver sottratto il dispendio a riposo del tempo di allenamento.</p>'+
     '<p><a href="https://fdc.nal.usda.gov/" rel="noopener" target="_blank">USDA FoodData Central</a> · '+
+    '<a href="https://www.mdpi.com/2072-6643/14/19/4171" rel="noopener" target="_blank">Composizione degli alimenti senza glutine</a> · '+
     '<a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5477153/" rel="noopener" target="_blank">ISSN</a> · '+
     '<a href="https://pubmed.ncbi.nlm.nih.gov/2305711/" rel="noopener" target="_blank">Mifflin–St Jeor</a></p></details>';
   main.innerHTML=html;
@@ -171,15 +173,16 @@ function foodMealHtml(key,label,meal,draft,open,pending) {
   const editing=Boolean(draft?.trim());
   return '<details class="meal-box nutrition-meal" name="nutrition-meals" id="meal-panel-'+key+'"'+(open?' open':'')+'>'+
     '<summary><span>'+label+'</span>'+
-    '<small id="meal-label-'+key+'">'+(editing?'Bozza':meal?.partial?'Salvato · dati parziali':
-      saved?foodNumber(totals.kcal," kcal")+' · '+foodNumber(totals.protein," g prot."):'')+'</small></summary>'+
+    '<small id="meal-label-'+key+'">'+(editing?'Bozza':meal?.partial?'Aggiunto · stima parziale':
+      saved?'✓ Aggiunto':'')+'</small></summary>'+
+    (saved?'<p class="compact-note meal-sync">'+foodNumber(totals.kcal," kcal")+' · '+foodNumber(totals.protein," g di proteine")+'</p>':'')+
     '<p class="compact-note meal-sync" id="meal-sync-'+key+'"'+(pending?'':' hidden')+'>Salvato sul telefono · da sincronizzare</p><div class="meal-body">'+
     '<label class="nutrition-label" for="meal-'+key+'">Cosa hai mangiato?</label><textarea id="meal-'+key+'" rows="2" maxlength="800"'+
     ' placeholder="Es. 100 g di yogurt greco e 20 g di mandorle" oninput="updateMealText(\''+key+'\',this.value)">'+
     foodValue(analyzedText)+'</textarea><div class="nutrition-actions">'+
-    '<button type="button" class="btn primary" onclick="quickSaveMeal(\''+key+'\')">Salva pasto</button>'+
+    '<button type="button" class="btn primary" onclick="quickSaveMeal(\''+key+'\')">'+(meal?"Aggiorna pasto":"Aggiungi pasto")+'</button>'+
     '<button type="button" class="btn" onclick="analyzeFood(\''+key+'\')">Controlla stima</button></div>'+
-    '<p class="compact-note meal-hint">'+(editing?"Tocca «Salva pasto» per registrarlo.":"")+'</p>'+
+    '<p class="compact-note meal-hint">'+(editing?"Aggiungi il pasto per calcolare e registrare i valori.":"")+'</p>'+
     '<div id="review-'+key+'"></div></div></details>';
 }
 
@@ -201,7 +204,7 @@ function updateMealText(key,value) {
   const date=state.currentDay||todayKey(), meal=getFoodDay(date).meals[key];
   keepFoodDraft(key,value.trim()===meal?.text?undefined:value);
   const section=document.getElementById("meal-panel-"+key);
-  section.querySelector(".meal-hint").textContent=value.trim()?"Tocca «Salva pasto» per registrarlo.":"";
+  section.querySelector(".meal-hint").textContent=value.trim()?"Le calorie e le proteine vengono calcolate al salvataggio.":"";
   const label=document.getElementById("meal-label-"+key);
   if(value.trim()&&value.trim()!==meal?.text)label.textContent="Bozza";
   document.getElementById("review-"+key).replaceChildren();
@@ -210,7 +213,14 @@ function updateMealText(key,value) {
 function readMealEntry(key) {
   const input=document.getElementById("meal-"+key), text=input.value.trim();
   const meal=getFoodDay(state.currentDay||todayKey()).meals[key];
-  const items=text===meal?.text&&meal.items?.length?meal.items:nutritionModel.interpretMeal(text);
+  const products=new Map();
+  for(const item of state.nutritionProfile?.proteinTracker?.favorites??[])if(item.code)products.set(item.code,item);
+  for(const date of Object.keys(state.food).sort().slice(-60)) {
+    for(const entry of Object.values(state.food[date].meals??{})) {
+      for(const item of entry.items??[])if(item.code)products.set(item.code,item);
+    }
+  }
+  const items=text===meal?.text&&meal.items?.length?meal.items:nutritionModel.interpretMeal(text,[...products.values()]);
   if(!items.length){
     input.focus();
     document.getElementById("meal-panel-"+key).querySelector(".meal-hint").textContent="Scrivi gli alimenti e le quantità del pasto.";
@@ -248,6 +258,7 @@ function renderMealReview(key,items) {
       '<input type="hidden" name="name-'+i+'" value="'+foodValue(item.name)+'">'+
       '<input type="hidden" name="assumption-'+i+'" value="'+foodValue(item.assumption)+'">'+
       '<input type="hidden" name="gluten-'+i+'" value="'+(item.glutenCheck?'1':'')+'">'+
+      '<input type="hidden" name="code-'+i+'" value="'+foodValue(item.code)+'">'+
       '<label class="meal-quantity">Quantità (g/ml)<input type="number" name="quantity-'+i+'" min="0" max="20000" step="any" value="'+foodValue(item.quantity)+'"></label>'+
       (item.assumption?'<p class="compact-note">'+escapeHtml(item.assumption)+'</p>':'')+
       (checkGluten&&item.glutenCheck?'<p class="nutrition-gluten">Verifica sulla confezione la dicitura «senza glutine».</p>':'')+
@@ -271,6 +282,7 @@ function readMealReview(element) {
     name:form.get("name-"+i),quantity:readNumber("quantity-"+i),
     values:nutritionModel.NUTRIENTS.map((_,j)=>readNumber("value-"+i+"-"+j)),
     assumption:form.get("assumption-"+i),glutenCheck:form.get("gluten-"+i)==="1",
+    ...(form.get("code-"+i)?{code:form.get("code-"+i)}:{}),
   });
   return items;
 }
@@ -295,8 +307,13 @@ function mealIsComplete(items) {
 function toggleFoodDayComplete() {
   const date=state.currentDay||todayKey(), day=getFoodDay(date);
   const complete=!day.complete;
-  if(complete&&(!nutritionModel.sumMeals(Object.values(day.meals)).kcal||
-    Object.values(day.meals).some(meal=>meal.partial)||nutritionModel.MEALS.some(([key])=>state.foodDrafts?.[date]?.[key]?.trim())))return;
+  if(complete) {
+    const hint=document.getElementById("food-day-hint");
+    if(nutritionModel.MEALS.some(([key])=>state.foodDrafts?.[date]?.[key]?.trim())){
+      hint.textContent="Aggiungi i pasti in bozza prima di chiudere la giornata.";return;
+    }
+    if(!Object.keys(day.meals).length){hint.textContent="Aggiungi almeno un pasto prima di chiudere.";return;}
+  }
   queueFoodDayComplete(date,complete);
   renderMain();
   document.querySelector(".nutrition-close-day button")?.focus();
@@ -329,7 +346,8 @@ function storeMeal(key,text,items,summed=nutritionModel.sumItems(items),date=sta
   if(getFoodDay(date).complete)queueFoodDayComplete(date,false);
   renderMain();
   document.querySelector("#meal-panel-"+key+" > summary")?.focus();
-  setNutritionStatus(navigator.onLine?"Pasto salvato. Sincronizzazione in corso.":"Pasto salvato offline.");
+  setNutritionStatus(navigator.onLine?(partial?"Pasto aggiunto con i valori disponibili.":"Pasto aggiunto al diario."):
+    "Pasto aggiunto sul telefono. Si sincronizzerà quando torni online.");
 }
 
 function retryNutritionSync() {

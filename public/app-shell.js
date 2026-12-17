@@ -331,6 +331,7 @@ function go(id){
 }
 
 function renderMain(){
+  if(window.stopBarcodeCamera)stopBarcodeCamera();
   var day=activeWorkout()?.day,main=document.getElementById("main");
   var actions=Boolean(day&&day.kind!=="mobility"&&state.currentTab!=="mob");
   document.querySelector(".footer-bar").hidden=!actions;

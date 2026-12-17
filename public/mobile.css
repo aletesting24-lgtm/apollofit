@@ -154,6 +154,14 @@
 .protein-track { height:9px; background:#253550; border-radius:12px; }
 .protein-track i { display:block; height:100%; background:#4ade80; border-radius:12px; }
 .protein-links { display:flex; flex-wrap:wrap; gap:8px; }
+.protein-scan-actions { margin: 0 0 12px; }
+#protein-manual-values[hidden], #barcode-video[hidden] { display:none; }
+.barcode-dialog { width:min(calc(100% - 24px),460px); padding:16px; max-height:90dvh; overflow:auto;
+  color:var(--text); background:#111a2e; border:1px solid #334964; border-radius:14px; }
+.barcode-dialog::backdrop { background:#050a13bd; }
+.barcode-dialog video { width:100%; max-height:36dvh; border-radius:9px; object-fit:cover; background:#0b1220; }
+.barcode-dialog input { display:block; min-height:48px; width:100%; margin:4px 0 10px; padding:8px; font:inherit;
+  color:var(--text); background:#101d31; border:1px solid #334964; border-radius:9px; }
 @media (max-width: 560px) { .home-grid { grid-template-columns: minmax(0,1fr); } .home-tile { min-height: 68px; } }
 
 @media (max-width: 767px) {
