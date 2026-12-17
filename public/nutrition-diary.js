@@ -71,7 +71,18 @@ async function flushNutritionQueue() {
       setNutritionStatus("Salvato su questo dispositivo. Sincronizzazione da riprovare.");
     }
   })();
-  try { await flushingNutrition; } finally { flushingNutrition=null; }
+  try { await flushingNutrition; } finally { flushingNutrition=null; updateMealSyncLabels(); }
+}
+
+function updateMealSyncLabels() {
+  const date=state.currentDay||todayKey();
+  const pending=nutritionPending();
+  const retry=document.getElementById("nutrition-retry");
+  if(retry)retry.hidden=!pending.profile&&!Object.keys(pending.meals).length;
+  for(const [key] of nutritionModel.MEALS) {
+    const indicator=document.getElementById("meal-sync-"+key);
+    if(indicator)indicator.hidden=!pending.meals[date+":"+key];
+  }
 }
 
 function setNutritionStatus(message) {
@@ -122,11 +133,14 @@ function renderFood(main) {
       (targets.activityCount?"Di cui circa "+foodNumber(targets.exercise," kcal")+" extra da Garmin.":
         "Stima di base. Nessuna attività Garmin con calorie utilizzabili per questa data.")+'</span></p>';
   }
-  html+='<p id="nutrition-status" role="status">'+(waiting?"Modifiche da sincronizzare.":"")+'</p></div>';
+  html+='<p id="nutrition-status" role="status">'+(waiting?"Modifiche da sincronizzare.":"")+'</p>'+
+    '<button id="nutrition-retry" type="button" class="btn" onclick="retryNutritionSync()"'+(waiting?'':' hidden')+
+    '>Riprova sincronizzazione</button></div>';
   html+='<h3 class="nutrition-meals-heading">Pasti</h3>';
   const drafts=state.foodDrafts?.[date];
   const firstDraft=nutritionModel.MEALS.find(([key])=>drafts?.[key]?.trim())?.[0];
-  html+=nutritionModel.MEALS.map(([key,label])=>foodMealHtml(key,label,day.meals[key],drafts?.[key],key===firstDraft)).join("");
+  html+=nutritionModel.MEALS.map(([key,label])=>foodMealHtml(key,label,day.meals[key],drafts?.[key],key===firstDraft,
+    Boolean(pending.meals[date+":"+key]))).join("");
   const canComplete=totals.kcal>0&&!firstDraft&&!Object.values(day.meals).some(meal=>meal.partial);
   html+='<div class="card-box nutrition-close-day"><strong>'+ (day.complete?"Giornata completa":"Giornata da completare")+'</strong>'+
     '<p class="compact-note">'+(day.complete?"Forma usa questa giornata se Garmin ha calorie di attività.":canComplete?
@@ -150,21 +164,22 @@ function renderFood(main) {
   main.innerHTML=html;
 }
 
-function foodMealHtml(key,label,meal,draft,open) {
+function foodMealHtml(key,label,meal,draft,open,pending) {
   const totals=meal?.totals??{kcal:meal?.kcal,protein:meal?.prot};
   const analyzedText=draft??meal?.text??"";
   const saved=meal&&Object.values(totals).some(nutritionModel.validNumber);
   const editing=Boolean(draft?.trim());
   return '<details class="meal-box nutrition-meal" name="nutrition-meals" id="meal-panel-'+key+'"'+(open?' open':'')+'>'+
     '<summary><span>'+label+'</span>'+
-    (editing?'<small>Bozza da confermare</small>':meal?.partial?'<small>Salvato · dati parziali</small>':
-      saved?'<small>'+foodNumber(totals.kcal," kcal")+' · '+foodNumber(totals.protein," g prot.")+'</small>':'')+'</summary><div class="meal-body">'+
+    '<small id="meal-label-'+key+'">'+(editing?'Bozza':meal?.partial?'Salvato · dati parziali':
+      saved?foodNumber(totals.kcal," kcal")+' · '+foodNumber(totals.protein," g prot."):'')+'</small></summary>'+
+    '<p class="compact-note meal-sync" id="meal-sync-'+key+'"'+(pending?'':' hidden')+'>Salvato sul telefono · da sincronizzare</p><div class="meal-body">'+
     '<label class="nutrition-label" for="meal-'+key+'">Cosa hai mangiato?</label><textarea id="meal-'+key+'" rows="2" maxlength="800"'+
     ' placeholder="Es. 100 g di yogurt greco e 20 g di mandorle" oninput="updateMealText(\''+key+'\',this.value)">'+
     foodValue(analyzedText)+'</textarea><div class="nutrition-actions">'+
-    '<button type="button" class="btn primary" onclick="analyzeFood(\''+key+'\')">'+(editing?"Continua bozza":"Stima nutrienti")+'</button>'+
-    (meal?.items?.length?'<button type="button" class="btn" onclick="reviewSavedMeal(\''+key+'\')">'+(meal.partial?"Completa valori":"Rivedi salvato")+'</button>':'')+'</div>'+
-    '<p class="compact-note meal-hint">'+(editing?"Controlla la stima e conferma per aggiornare i totali.":"")+'</p>'+
+    '<button type="button" class="btn primary" onclick="quickSaveMeal(\''+key+'\')">Salva pasto</button>'+
+    '<button type="button" class="btn" onclick="analyzeFood(\''+key+'\')">Controlla stima</button></div>'+
+    '<p class="compact-note meal-hint">'+(editing?"Tocca «Salva pasto» per registrarlo.":"")+'</p>'+
     '<div id="review-'+key+'"></div></div></details>';
 }
 
@@ -184,26 +199,40 @@ function keepFoodDraft(key,value) {
 
 function updateMealText(key,value) {
   const date=state.currentDay||todayKey(), meal=getFoodDay(date).meals[key];
-  keepFoodDraft(key,value.trim()===meal?.text?"":value);
+  keepFoodDraft(key,value.trim()===meal?.text?undefined:value);
   const section=document.getElementById("meal-panel-"+key);
-  section.querySelector(".nutrition-actions .primary").textContent=value.trim()?"Controlla e salva":"Stima nutrienti";
-  section.querySelector(".meal-hint").textContent=value.trim()?"Il testo è una bozza finché confermi il pasto.":"";
+  section.querySelector(".meal-hint").textContent=value.trim()?"Tocca «Salva pasto» per registrarlo.":"";
+  const label=document.getElementById("meal-label-"+key);
+  if(value.trim()&&value.trim()!==meal?.text)label.textContent="Bozza";
   document.getElementById("review-"+key).replaceChildren();
 }
 
-function analyzeFood(key) {
+function readMealEntry(key) {
   const input=document.getElementById("meal-"+key), text=input.value.trim();
-  const items=nutritionModel.interpretMeal(text);
-  if(!items.length){input.focus();document.getElementById("meal-panel-"+key).querySelector(".meal-hint").textContent="Scrivi gli alimenti e le quantità del pasto.";return;}
-  renderMealReview(key,items);
+  const meal=getFoodDay(state.currentDay||todayKey()).meals[key];
+  const items=text===meal?.text&&meal.items?.length?meal.items:nutritionModel.interpretMeal(text);
+  if(!items.length){
+    input.focus();
+    document.getElementById("meal-panel-"+key).querySelector(".meal-hint").textContent="Scrivi gli alimenti e le quantità del pasto.";
+    return null;
+  }
+  return {text,items};
 }
 
-function reviewSavedMeal(key) {
-  const date=state.currentDay||todayKey();
-  const meal=getFoodDay(date).meals[key];
-  if(!meal?.items?.length)return;
-  document.getElementById("meal-"+key).value=meal.text;
-  renderMealReview(key,meal.items);
+function quickSaveMeal(key) {
+  const review=document.querySelector("#review-"+key+" form");
+  if(review) {
+    if(!review.reportValidity())return;
+    storeMeal(key,document.getElementById("meal-"+key).value.trim(),readMealReview(review));
+    return;
+  }
+  const entry=readMealEntry(key);
+  if(entry)storeMeal(key,entry.text,entry.items);
+}
+
+function analyzeFood(key) {
+  const entry=readMealEntry(key);
+  if(entry)renderMealReview(key,entry.items);
 }
 
 function renderMealReview(key,items) {
@@ -287,9 +316,13 @@ function saveMealReview(event,key) {
     document.getElementById("meal-review-status-"+key).textContent="Mancano quantità, kcal o proteine. Compila i campi oppure scegli «Salva anche se incompleto».";
     return;
   }
+  storeMeal(key,document.getElementById("meal-"+key).value.trim(),items,summed);
+}
+
+function storeMeal(key,text,items,summed=nutritionModel.sumItems(items)) {
+  const partial=!summed.protein.complete||!summed.kcal.complete;
   const totals=Object.fromEntries(Object.entries(summed).map(([field,result])=>[field,result.value]));
   const date=state.currentDay||todayKey();
-  const text=document.getElementById("meal-"+key).value.trim();
   const detail={text,items,totals,partial};
   getFoodDay(date).meals[key]=detail;
   if(state.foodDrafts?.[date])delete state.foodDrafts[date][key];
@@ -298,6 +331,12 @@ function saveMealReview(event,key) {
   renderMain();
   document.querySelector("#meal-panel-"+key+" > summary")?.focus();
   setNutritionStatus(navigator.onLine?"Pasto salvato. Sincronizzazione in corso.":"Pasto salvato offline.");
+}
+
+function retryNutritionSync() {
+  if(!navigator.onLine){setNutritionStatus("Connessione assente. I dati restano sul telefono.");return;}
+  setNutritionStatus("Sincronizzazione in corso.");
+  flushNutritionQueue();
 }
 
 function saveFoodNotes() {

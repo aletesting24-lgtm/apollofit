@@ -102,6 +102,8 @@
 .form-supplements { list-style: none; padding: 0; margin: 0 0 8px; }
 .form-supplements li { padding: 6px 0; overflow-wrap: anywhere; }
 .meal-hint:empty { display: none; }
+.meal-sync { margin: 0 13px 10px; }
+.forma-food-today { margin: 0 0 12px; color: #b7e7fa; }
 .nutrition-review button[hidden] { display: none; }
 .forma-summary-list { display: grid; gap: 7px; margin: 0 0 15px; }
 .forma-summary-list div { background:#101d31; border-radius: 9px; padding: 9px 11px; }

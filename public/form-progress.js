@@ -12,10 +12,14 @@ function formProgressHtml() {
   const pending=nutritionPending();
   const dateLabels=progress.windows.map(({start,end})=>formShortDate(start)+" – "+formShortDate(end));
   const metric=state.progressMetric??"weight";
+  const todayMeals=nutritionModel.sumMeals(Object.values(state.food[today]?.meals??{}));
   const cell=(value,unit)=>value.count?
     foodNumber(value.average,unit)+'<small>'+value.count+(value.count===1?' giorno':' giorni')+'</small>':'—';
   return '<section class="card-box form-progress" aria-labelledby="form-progress-title">'+
     '<h2 id="form-progress-title">Peso, forza e alimentazione</h2>'+
+    '<p class="forma-food-today"><strong>Alimentazione di oggi</strong><br>'+
+    (todayMeals.kcal===null&&todayMeals.protein===null?"In attesa dei valori dei pasti.":foodNumber(todayMeals.kcal," kcal")+
+    ' · '+foodNumber(todayMeals.protein," g di proteine"))+'</p>'+
     '<div id="forma-summary">'+formSummaryHtml(progress,selected)+'</div>'+
     '<h3>Andamento su 8 settimane</h3>'+
     '<label for="forma-metric">Mostra nel grafico</label><select id="forma-metric" onchange="selectFormMetric(this.value)">'+

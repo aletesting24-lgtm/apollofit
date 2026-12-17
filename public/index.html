@@ -978,7 +978,8 @@ window.addEventListener("offline",()=>{if(currentUser)setStatus("Offline")});
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState!=="visible")return;
   if(timerInterval)updateTimer();
-  if(["data","recupero","cronologia","forma"].includes(state.currentTab)||state.pending.length)refreshAppData();
+  if(["data","recupero","cronologia","forma","food"].includes(state.currentTab)||state.pending.length||
+    state.nutritionPending?.profile||Object.keys(state.nutritionPending?.meals||{}).length)refreshAppData();
 });
 document.addEventListener("touchstart",function ua(){if(!audioCtx){try{audioCtx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}},{once:true});
 </script>
