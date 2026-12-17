@@ -1,4 +1,4 @@
-const CACHE = "apollofit-shell-v12";
+const CACHE = "apollofit-shell-v13";
 const FILES = ["/", "/app-config.js", "/apollo-runtime.js", "/workout-library.js", "/workout-model.mjs", "/workout-generator.mjs", "/exercise-guidance.mjs", "/nutrition-diary.js", "/nutrition.mjs", "/form-progress.js", "/form-progress.mjs", "/mobile.css", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 const SUPABASE_LIBRARY = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.90.1/dist/umd/supabase.js";
 const SUPABASE_INTEGRITY = "sha384-A96WC0YlXhym5v/O6jMcQqnXprquR8locjmdIeVbVZ/tg/yqXGcljOIlxs5TUVKG";

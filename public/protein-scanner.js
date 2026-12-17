@@ -117,15 +117,31 @@ async function lookupBarcode(code) {
   dialog.querySelector("input").value=code;
   status.textContent="Cerco il prodotto nel catalogo.";
   try {
-    const response=await fetch("/food-barcode?code="+encodeURIComponent(code),{signal:AbortSignal.timeout(10000)});
+    const response=await fetch("/food-barcode?code="+encodeURIComponent(code),{
+      signal:AbortSignal.timeout(10000),credentials:"omit",headers:{"X-User-Agent":"ApolloFit/1.0 (https://apollofit.pages.dev)"},
+    });
     const data=await response.json();
     if(!dialog.isConnected||!dialog.open)return;
-    if(!response.ok){status.textContent=data.error||"Prodotto non disponibile.";return;}
+    if(response.status===404||data.status===0){status.textContent="Prodotto assente dal catalogo.";return;}
+    if(!response.ok||!data.product){status.textContent=data.error||"Prodotto non disponibile.";return;}
     closeBarcodeScanner();
-    selectScannedProtein(data);
+    selectScannedProtein(barcodeProduct(code,data.product));
   } catch {
     if(dialog.isConnected&&dialog.open)status.textContent="Ricerca non riuscita. Riprova con una connessione attiva.";
   } finally { button.disabled=false; }
+}
+
+function barcodeProduct(code,product) {
+  const name=String(product.product_name_it||product.product_name||"Prodotto "+code).trim().slice(0,100);
+  const brand=typeof product.brands==="string"?product.brands.trim().slice(0,80):"";
+  const nutrients=product.nutriments??{};
+  const nutrient=(key,max)=>{
+    const value=nutrients[key+"_100g"];
+    return typeof value==="number"&&value>=0&&value<=max?value:null;
+  };
+  const kj=nutrient("energy-kj",4184);
+  const kcal=nutrient("energy-kcal",1000)??(kj===null?null:Math.round(kj/4.184));
+  return {code,name,brand,values:[kcal,...["proteins","carbohydrates","fat","fiber"].map(key=>nutrient(key,100))]};
 }
 
 function findBarcodeFromForm(event) {
