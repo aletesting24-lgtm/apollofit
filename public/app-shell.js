@@ -336,7 +336,7 @@ function go(id){
 
 function renderMain(){
   if(window.stopBarcodeCamera)stopBarcodeCamera();
-  var day=activeWorkout()?.day,main=document.getElementById("main");
+  var workout=activeWorkout(),day=workout?.day,main=document.getElementById("main");
   if(state.currentTab==="home"){renderHome(main);return}
   if(state.currentTab==="guided-training"){renderGuidedTraining(main);return}
   if(state.currentTab==="training"){renderTrainingOverview(main);return}
@@ -351,10 +351,11 @@ function renderMain(){
   if(state.currentTab==="cronologia"){renderHistory(main);return}
   if(!day){main.innerHTML="<p>Errore</p>";return}
   if(state.currentTab==="mob"||day.kind==="mobility"){renderMobility(day,main);return}
-  renderWorkout(day,main);
+  renderWorkout(workout,main);
 }
 
-function renderWorkout(day,main){
+function renderWorkout(workout,main){
+  var {day,code,template}=workout;
   var exs=day.exercises, previous=model.lastExerciseEntries(workoutSessions());
   var h='<div class="day-head"><h2>'+escapeHtml(day.title)+'</h2><div class="meta">'+escapeHtml(day.subtitle)+'</div><div class="progress" id="workout-volume"></div>'+
     '<p class="compact-note">Inserisci peso e ripetizioni totali per completare la serie. Usa 0 kg per gli esercizi senza carico aggiunto.</p></div>';
@@ -398,6 +399,12 @@ function renderWorkout(day,main){
     '<p class="compact-note">Controlla le serie registrate prima di salvare.</p><p id="workout-finish-volume"></p>'+
     '<div class="nutrition-actions"><button type="button" class="btn primary" onclick="fineSeduta()">Salva e termina seduta</button>'+
     '<button type="button" class="btn" onclick="resetDay()">Nuova seduta</button></div></div>';
+  if(["A","B","C"].includes(code)&&(!template||template.slug===BASE_WORKOUT_SLUG)){
+    h+='<section class="card-box guided-block" aria-labelledby="workout-handstand-title">'+
+      '<h3 id="workout-handstand-title">Skill verticale · Facoltativa</h3>'+
+      '<p class="guided-meta">Dopo il salvataggio, se ti restano circa 8 minuti entro i 45 della seduta.</p>'+
+      '<button type="button" class="btn" onclick="openHandstandPath(true)">Apri skill verticale</button></section>';
+  }
   main.innerHTML=h;
   updateDraftVolume();
 }

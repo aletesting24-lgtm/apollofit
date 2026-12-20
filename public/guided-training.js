@@ -347,6 +347,10 @@ function openGuidedBlock(id=null) {
 function openHandstandPath(visible) {
   state.guidedPractice.active=null;
   state.guidedPractice.handstandPath=visible;
+  if(state.currentTab!=="guided-training"){
+    go("guided-training");
+    return;
+  }
   showGuidedStep();
 }
 
