@@ -91,7 +91,7 @@ var model, generatorModel, nutritionModel, formProgressModel, localKey, flushing
 var timeZone = window.APOLLOFIT_CONFIG?.timeZone || "Europe/Rome";
 function emptyState(){
   return {currentTab:"home",loads:{},skipped:{},done:{},actualSets:{},seriesInputs:{},executionSeconds:{},loadModes:{},drafts:{},pending:[],checks:{},
-    guidedPractice:{active:null,steps:{}},
+    guidedPractice:{active:null,progress:{},pending:{}},
     history:[],templates:[],templateSelection:null,food:{},garminActivities:[],garminRows:[],dailyHealth:[],garminStatus:null,hrv:{},userSettings:{maxHR:190},chat:[]};
 }
 var state = emptyState();
@@ -102,6 +102,7 @@ function saveLocal(){
 function loadLocal(){
   state=emptyState();
   try{var raw=localStorage.getItem(localKey);if(raw)state=Object.assign(state,JSON.parse(raw))}catch(e){}
+  restoreGuidedProgress();
 }
 function publicSupabaseKey(key){
   if(/^sb_publishable_[\w-]+$/.test(key))return true;
@@ -190,13 +191,14 @@ async function submitAuth(){
 
 async function signOut(){
   if(!confirm("Disconnetterti?"))return;
-  if(flushing||syncingGarmin||flushingNutrition){setStatus("Attendi la fine della sincronizzazione");return}
+  if(flushing||syncingGarmin||flushingNutrition||syncingGuidedProgress){setStatus("Attendi la fine della sincronizzazione");return}
   if(!navigator.onLine){setStatus("Per disconnetterti serve una connessione");return}
   var result=await sb.auth.signOut({scope:"local"}).catch((error)=>({error}));
   if(result.error){setStatus("Disconnessione non riuscita");return}
   closeNav(false);
   localStorage.removeItem(activeAccountKey());
   appEntered=false;currentUser=null;localKey=null;state=emptyState();
+  guidedSyncMessage="";
   stopTimer();
   showScreen("login");
 }
@@ -293,7 +295,7 @@ async function refreshAppData(){
   refreshing=(async()=>{
     await flushWorkoutQueue();
     await flushNutritionQueue();
-    await loadAllDataFromSupabase();
+    await Promise.all([loadAllDataFromSupabase(),syncGuidedProgress()]);
     if(currentUser&&(["data","recupero","cronologia","coach","library"].includes(state.currentTab)||
       (["home","diary","food","forma","protein"].includes(state.currentTab) && !document.getElementById("main").contains(document.activeElement))||
       (PROGRAM[state.currentTab] && !document.getElementById("main").contains(document.activeElement))))renderMain();
@@ -329,6 +331,7 @@ function go(id){
   if(id!=="template-session"&&!TABS.some(tab=>tab.id===id))return;
   closeNav(false);
   state.currentTab=id;saveLocal();renderTabs();renderMain();window.scrollTo(0,0);
+  if(id==="guided-training")syncGuidedProgress();
 }
 
 function renderMain(){
@@ -765,7 +768,8 @@ window.addEventListener("offline",()=>{if(currentUser)setStatus("Offline")});
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState!=="visible")return;
   if(timerInterval)updateTimer();
-  if(["data","recupero","cronologia","forma","food"].includes(state.currentTab)||state.pending.length||
+  if(["data","recupero","cronologia","forma","food","guided-training"].includes(state.currentTab)||state.pending.length||
+    Object.keys(state.guidedPractice.pending).length||
     state.nutritionPending?.profile||Object.keys(state.nutritionPending?.meals||{}).length)refreshAppData();
 });
 document.addEventListener("touchstart",function ua(){if(!audioCtx){try{audioCtx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}}},{once:true});

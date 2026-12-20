@@ -71,16 +71,113 @@ const GUIDED_TRAINING = [
   },
 ];
 
+let syncingGuidedProgress;
+let guidedSyncMessage = "";
+
+function restoreGuidedProgress() {
+  const practice=state.guidedPractice;
+  if(!practice.steps)return;
+  practice.progress={};
+  practice.pending={};
+  for(const block of GUIDED_TRAINING){
+    const index=practice.steps[block.id];
+    if(!Number.isInteger(index)||index<1||index>block.exercises.length)continue;
+    const entry={block_id:block.id,exercise_index:index,completed:index===block.exercises.length,
+      changed_at:"1970-01-01T00:00:00.000Z",event_id:crypto.randomUUID()};
+    practice.progress[block.id]=entry;
+    practice.pending[block.id]=entry;
+  }
+  delete practice.steps;
+  saveLocal();
+}
+
+function mergeGuidedProgress(practice,row) {
+  const block=GUIDED_TRAINING.find(item=>item.id===row.block_id);
+  if(!block)return;
+  const local=practice.progress[block.id];
+  const localTime=Date.parse(local?.changed_at??"");
+  const remoteTime=Date.parse(row.changed_at);
+  const newest=!local||remoteTime>localTime||(remoteTime===localTime&&row.event_id>local.event_id)?row:local;
+  practice.progress[block.id]={...newest,completed:Boolean(local?.completed||row.completed)};
+}
+
+function recordGuidedProgress(block,index) {
+  const practice=state.guidedPractice;
+  const previous=practice.progress[block.id];
+  const time=Math.max(Date.now(),(Date.parse(previous?.changed_at??"")||0)+1);
+  const row={block_id:block.id,exercise_index:index,completed:Boolean(previous?.completed||index===block.exercises.length),
+    changed_at:new Date(time).toISOString(),event_id:crypto.randomUUID()};
+  practice.progress[block.id]=row;
+  practice.pending[block.id]=row;
+}
+
+function guidedProgressStatus() {
+  if(Object.keys(state.guidedPractice.pending).length){
+    return navigator.onLine?(guidedSyncMessage||"Sincronizzazione in corso…"):"Salvato su questo dispositivo. In attesa di connessione.";
+  }
+  return guidedSyncMessage;
+}
+
+function syncGuidedProgress() {
+  if(syncingGuidedProgress)return syncingGuidedProgress;
+  if(!currentUser||!navigator.onLine)return;
+  const account=currentUser.id, practice=state.guidedPractice;
+  const stillCurrent=()=>currentUser?.id===account&&state.guidedPractice===practice;
+  const publishStatus=()=>{
+    const status=document.getElementById("guided-sync-status");
+    if(status)status.textContent=guidedProgressStatus();
+  };
+  guidedSyncMessage="";
+  publishStatus();
+  let success=false;
+  syncingGuidedProgress=(async()=>{
+    let writeFailed=false;
+    for(const [id,row] of Object.entries(practice.pending)){
+      const {data,error}=await sb.rpc("save_skills_progress",{
+        p_block_id:id,p_exercise_index:row.exercise_index,p_completed:row.completed,
+        p_changed_at:row.changed_at,p_event_id:row.event_id,
+      });
+      if(!stillCurrent())return;
+      if(error||!data){writeFailed=true;continue;}
+      if(practice.pending[id]?.event_id===row.event_id)delete practice.pending[id];
+      mergeGuidedProgress(practice,data);
+      saveLocal();
+    }
+    const {data,error}=await sb.from("skills_progress").select("block_id,exercise_index,completed,changed_at,event_id").eq("user_id",account);
+    if(!stillCurrent())return;
+    if(error)throw error;
+    for(const row of data??[])mergeGuidedProgress(practice,row);
+    saveLocal();
+    success=!writeFailed;
+    guidedSyncMessage=success?"Progressi sincronizzati.":"Progressi salvati qui. La sincronizzazione verrà riprovata.";
+    if(state.currentTab==="guided-training"&&!practice.active){
+      const main=document.getElementById("main");
+      if(main&&!main.contains(document.activeElement))renderGuidedTraining(main);
+    }
+  })().catch(()=>{
+    if(stillCurrent())guidedSyncMessage="Sincronizzazione non disponibile. Riprova quando torna la connessione.";
+  }).finally(()=>{
+    syncingGuidedProgress=null;
+    if(!stillCurrent())return;
+    if(success&&Object.keys(practice.pending).length)return syncGuidedProgress();
+    publishStatus();
+  });
+  return syncingGuidedProgress;
+}
+
 function renderGuidedTraining(main) {
   const practice=state.guidedPractice;
   const block=GUIDED_TRAINING.find(item=>item.id===practice.active);
+  const status='<p id="guided-sync-status" class="guided-meta" role="status">'+escapeHtml(guidedProgressStatus())+'</p>';
   if(!block){
-    main.innerHTML='<header class="home-heading"><h2>Forza, mobilità e verticale</h2><p>Scegli un blocco da svolgere quando vuoi.</p></header>'+
+    main.innerHTML='<header class="home-heading"><h2>Forza, mobilità e verticale</h2><p>Scegli un blocco da svolgere quando vuoi.</p></header>'+status+
       '<div class="guided-grid">'+GUIDED_TRAINING.map(item=>{
-        const step=practice.steps[item.id]??0;
-        const resume=step>0&&step<item.exercises.length;
+        const progress=practice.progress[item.id];
+        const step=progress?.exercise_index??0;
+        const resume=progress&&step<item.exercises.length;
         return '<article class="card-box guided-block"><h3>'+item.title+'</h3><p>'+item.goal+'</p>'+
           '<p class="guided-meta">'+item.duration+' · '+item.equipment+'</p>'+
+          (progress?.completed?'<p class="guided-meta">✓ Già completato</p>':'')+
           '<button type="button" class="btn primary" onclick="openGuidedBlock(\''+item.id+'\')">'+
           (resume?'Riprendi da '+(step+1):step===item.exercises.length?'Ripeti blocco':'Apri blocco')+
           '<span class="guided-sr"> '+item.title+'</span></button></article>';
@@ -88,25 +185,25 @@ function renderGuidedTraining(main) {
     return;
   }
 
-  const index=practice.steps[block.id]??0;
+  const index=practice.progress[block.id]?.exercise_index??0;
   const exercise=block.exercises[index];
   const back='<button type="button" class="btn" onclick="openGuidedBlock()">‹ Tutti i blocchi</button>';
   if(!exercise){
-    main.innerHTML=back+'<header class="home-heading guided-heading"><h2>Blocco completato</h2><p>'+block.title+'</p></header>'+
+    main.innerHTML=back+'<header class="home-heading guided-heading"><h2>Blocco completato</h2><p>'+block.title+'</p></header>'+status+
       '<button type="button" class="btn primary" onclick="openGuidedBlock(\''+block.id+'\')">Ripeti blocco</button>';
     return;
   }
 
   const guidance=[["Tecnica",exercise.technique],["Muscoli",exercise.muscles],["Respirazione",exercise.breathing],["Consigli",exercise.tip]];
   const key='guided-'+block.id+'-'+index;
-  main.innerHTML=back+'<header class="home-heading guided-heading"><h2>'+block.title+'</h2><p>'+block.equipment+'</p></header>'+
+  main.innerHTML=back+'<header class="home-heading guided-heading"><h2>'+block.title+'</h2><p>'+block.equipment+'</p></header>'+status+
     guidedVideoHtml(block.video)+
     '<article class="card-box guided-block guided-step"><p class="guided-meta">Esercizio '+(index+1)+' di '+block.exercises.length+'</p>'+
     '<h3>'+exercise.name+'</h3><p>'+exercise.dose+'</p><dl class="guide-content">'+
     guidance.map(([label,content])=>'<dt>'+label+'</dt><dd>'+content+'</dd>').join('')+'</dl>'+
     executionTimerHtml(exercise.seconds+'s'+(exercise.perSide?'/lato':''),key)+
-    '<div class="guided-actions">'+(index>0?'<button type="button" class="btn" onclick="advanceGuidedExercise(-1)">Indietro</button>':'')+
-    '<button type="button" class="btn primary" onclick="advanceGuidedExercise(1)">'+
+    '<div class="guided-actions">'+(index>0?'<button type="button" class="btn" onclick="advanceGuidedExercise('+index+',-1)">Indietro</button>':'')+
+    '<button type="button" class="btn primary" onclick="advanceGuidedExercise('+index+',1)">'+
     (index+1===block.exercises.length?'Completa blocco':'Fine esercizio · Successivo')+'</button></div></article>';
 }
 
@@ -134,17 +231,16 @@ function loadGuidedVideo(details) {
 function openGuidedBlock(id=null) {
   const practice=state.guidedPractice;
   const block=GUIDED_TRAINING.find(item=>item.id===id);
-  if(block&&practice.steps[id]===block.exercises.length)practice.steps[id]=0;
+  if(block&&practice.progress[id]?.exercise_index===block.exercises.length)recordGuidedProgress(block,0);
   practice.active=block?.id??null;
   showGuidedStep();
 }
 
-function advanceGuidedExercise(change) {
+function advanceGuidedExercise(index,change) {
   const practice=state.guidedPractice;
   const block=GUIDED_TRAINING.find(item=>item.id===practice.active);
   if(!block)return;
-  const index=practice.steps[block.id]??0;
-  practice.steps[block.id]=Math.max(0,Math.min(block.exercises.length,index+change));
+  recordGuidedProgress(block,Math.max(0,Math.min(block.exercises.length,index+change)));
   showGuidedStep();
 }
 
@@ -155,4 +251,5 @@ function showGuidedStep() {
   heading?.setAttribute('tabindex','-1');
   heading?.focus({preventScroll:true});
   window.scrollTo(0,0);
+  if(Object.keys(state.guidedPractice.pending).length)syncGuidedProgress();
 }
