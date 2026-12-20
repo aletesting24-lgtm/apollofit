@@ -83,13 +83,15 @@ var TABS = [
   {id:"warm",label:"Attivazione"},{id:"A",label:PROGRAM.A.title},{id:"B",label:PROGRAM.B.title},{id:"C",label:PROGRAM.C.title},
     {id:"cool",label:"Cool down"},{id:"mob",label:"Mobilità"},{id:"library",label:"Libreria"},{id:"cronologia",label:"Cronologia"},{id:"forma",label:"Forma"},
     {id:"recupero",label:"Recupero"},{id:"coach",label:"Coach"},{id:"data",label:"Dati"},{id:"food",label:"Alimentazione"},
-    {id:"home",label:"Home"},{id:"training",label:"Allenamento"},{id:"diary",label:"Diario del giorno"},{id:"protein",label:"Proteine"}
+    {id:"home",label:"Home"},{id:"training",label:"Allenamento"},{id:"diary",label:"Diario del giorno"},{id:"protein",label:"Proteine"},
+    {id:"guided-training",label:GUIDED_TRAINING_LABEL}
 ];
 
 var model, generatorModel, nutritionModel, formProgressModel, localKey, flushing, syncingGarmin;
 var timeZone = window.APOLLOFIT_CONFIG?.timeZone || "Europe/Rome";
 function emptyState(){
   return {currentTab:"home",loads:{},skipped:{},done:{},actualSets:{},seriesInputs:{},executionSeconds:{},loadModes:{},drafts:{},pending:[],checks:{},
+    guidedPractice:{active:null,steps:{}},
     history:[],templates:[],templateSelection:null,food:{},garminActivities:[],garminRows:[],dailyHealth:[],garminStatus:null,hrv:{},userSettings:{maxHR:190},chat:[]};
 }
 var state = emptyState();
@@ -333,6 +335,7 @@ function renderMain(){
   if(window.stopBarcodeCamera)stopBarcodeCamera();
   var day=activeWorkout()?.day,main=document.getElementById("main");
   if(state.currentTab==="home"){renderHome(main);return}
+  if(state.currentTab==="guided-training"){renderGuidedTraining(main);return}
   if(state.currentTab==="training"){renderTrainingOverview(main);return}
   if(state.currentTab==="diary"){renderDayDiary(main);return}
   if(state.currentTab==="protein"){renderProteinTracker(main);return}

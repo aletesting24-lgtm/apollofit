@@ -13,6 +13,7 @@ function renderHome(main) {
   main.innerHTML='<header class="home-heading"><h2>Home</h2><p>'+escapeHtml(today)+'</p></header>'+
     '<div class="home-grid">'+
     homeTile("training","▤","Allenamento","Apri le sedute e la Libreria")+
+    homeTile("guided-training","◇",GUIDED_TRAINING_LABEL,"Mobilità, forza, reattività e verticale")+
     homeTile("forma","↗","Consulta la tua forma",ready===null?"Peso, forza e recupero":"Recupero stimato "+ready+" / 100")+
     homeTile("diary","◷","Diario del giorno","Oggi: sedute, pasti e note")+
     homeTile("food","◉","Alimentazione",meals.kcal===null&&meals.protein===null?"Registra un pasto":

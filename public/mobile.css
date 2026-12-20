@@ -31,6 +31,18 @@
 .execution-timer label input { width:80px; min-height:48px; padding:6px; border:1px solid var(--border);
   border-radius:8px; color:var(--text); background:var(--card2); font:inherit; }
 .execution-timer small { flex-basis:100%; color:var(--muted); }
+.guided-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 280px),1fr)); gap:12px; }
+.guided-grid .guided-block { display:flex; flex-direction:column; align-items:flex-start; margin:0; }
+.guided-block h3, .guided-block p { margin:0 0 10px; }
+.guided-block .guided-meta { color:var(--muted); font-size:.9rem; }
+.guided-grid .btn { margin-top:auto; }
+.guided-heading { margin-top:14px; }
+.guided-step .guide-content { padding:0; }
+.guided-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.guided-block .btn, .guided-actions .btn { min-height:48px; }
+.guided-video .guide-content a { display:inline-flex; align-items:center; min-height:44px; color:#b7e7fa; }
+.guided-player iframe { display:block; width:100%; aspect-ratio:16 / 9; min-height:200px; border:0; background:#0b1525; }
+.guided-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .exercise-alternatives select { margin:6px 0; }
 #timer.done #timer-stop { display:none; }
 
