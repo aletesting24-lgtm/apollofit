@@ -362,11 +362,11 @@ function changeExerciseAlternative(exerciseIndex,groupIndex,value) {
 function executionTimerHtml(prescription,key) {
   const time=model.executionDuration(prescription);
   if(!time)return "";
-  const range=time.min!==time.max;
-  return '<div class="execution-timer">'+(range?'<label>Secondi'+(time.perSide?' per lato':'')+
-    '<input type="number" id="execution-'+key+'" min="'+time.min+'" max="'+time.max+'" step="1" required value="'+time.min+'"></label>':'')+
-    '<button type="button" class="btn" onclick="startExecutionTimer(\''+key+'\','+time.min+','+time.max+')">Avvia esecuzione'+
-    (range?"":" · "+time.min+" s"+(time.perSide?" per lato":""))+'</button>'+
+  const seconds=state.executionSeconds[key]??time.min;
+  return '<div class="execution-timer"><label>Secondi'+(time.perSide?' per lato':'')+
+    '<input type="number" inputmode="numeric" id="execution-'+key+'" min="1" step="1" required value="'+escapeHtml(String(seconds))+
+    '" oninput="setExecutionSeconds(\''+key+'\',this.value)"></label>'+
+    '<button type="button" class="btn" onclick="startExecutionTimer(\''+key+'\')">Avvia esecuzione</button>'+
     (time.perSide?'<small>Avvia di nuovo quando cambi lato.</small>':'')+'</div>';
 }
 
@@ -402,6 +402,7 @@ function clearWorkout(workout, savedSession = false) {
       delete state.done[key];
       delete state.actualSets[key];
       delete state.seriesInputs[key];
+      delete state.executionSeconds[key];
       if(state.exerciseAlternatives)delete state.exerciseAlternatives[key];
       if (savedSession) delete state.loads[key];
     }

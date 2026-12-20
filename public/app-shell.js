@@ -89,7 +89,7 @@ var TABS = [
 var model, generatorModel, nutritionModel, formProgressModel, localKey, flushing, syncingGarmin;
 var timeZone = window.APOLLOFIT_CONFIG?.timeZone || "Europe/Rome";
 function emptyState(){
-  return {currentTab:"home",loads:{},skipped:{},done:{},actualSets:{},seriesInputs:{},loadModes:{},drafts:{},pending:[],checks:{},
+  return {currentTab:"home",loads:{},skipped:{},done:{},actualSets:{},seriesInputs:{},executionSeconds:{},loadModes:{},drafts:{},pending:[],checks:{},
     history:[],templates:[],templateSelection:null,food:{},garminActivities:[],garminRows:[],dailyHealth:[],garminStatus:null,hrv:{},userSettings:{maxHR:190},chat:[]};
 }
 var state = emptyState();
@@ -723,11 +723,15 @@ function stopTimer(){
   clearInterval(timerInterval);timerInterval=null;timerEnd=0;timerMode="";
   document.getElementById("timer").className="";
 }
-function startExecutionTimer(key,min,max){
+function setExecutionSeconds(key,value){
+  state.executionSeconds[key]=value;
+  saveLocal();
+}
+function startExecutionTimer(key){
   var input=document.getElementById("execution-"+key);
-  if(input&&!input.reportValidity())return;
-  var seconds=input?Number(input.value):min;
-  if(Number.isInteger(seconds)&&seconds>=min&&seconds<=max)startTimer(seconds,"Esecuzione");
+  if(!input||!input.reportValidity())return;
+  var seconds=input.valueAsNumber;
+  if(Number.isSafeInteger(seconds)&&seconds>0)startTimer(seconds,"Esecuzione");
 }
 function startTimer(s,mode="Recupero"){
   if(timerInterval&&timerMode==="Esecuzione"&&mode==="Recupero")return;
