@@ -195,8 +195,7 @@ async function signOut(){
   closeNav(false);
   localStorage.removeItem(activeAccountKey());
   appEntered=false;currentUser=null;localKey=null;state=emptyState();
-  clearInterval(timerInterval);
-  document.getElementById("timer").className="";
+  stopTimer();
   showScreen("login");
 }
 
@@ -333,9 +332,6 @@ function go(id){
 function renderMain(){
   if(window.stopBarcodeCamera)stopBarcodeCamera();
   var day=activeWorkout()?.day,main=document.getElementById("main");
-  var actions=Boolean(day&&day.kind!=="mobility"&&state.currentTab!=="mob");
-  document.querySelector(".footer-bar").hidden=!actions;
-  document.getElementById("app-screen").classList.toggle("has-workout-actions",actions);
   if(state.currentTab==="home"){renderHome(main);return}
   if(state.currentTab==="training"){renderTrainingOverview(main);return}
   if(state.currentTab==="diary"){renderDayDiary(main);return}
@@ -356,17 +352,20 @@ function renderWorkout(day,main){
   var exs=day.exercises, previous=model.lastExerciseEntries(workoutSessions());
   var h='<div class="day-head"><h2>'+escapeHtml(day.title)+'</h2><div class="meta">'+escapeHtml(day.subtitle)+'</div><div class="progress" id="workout-volume"></div>'+
     '<p class="compact-note">Inserisci peso e ripetizioni totali per completare la serie. Usa 0 kg per gli esercizi senza carico aggiunto.</p></div>';
-  exs.forEach(function(ex){
+  exs.forEach(function(ex,index){
     var groups=model.exerciseGroups(ex);
-    var skipCls=state.skipped[ex.id]?"skipped":"",doneCls=groups.some((group)=>Array.from({length:group.count},(_,i)=>model.isCompleted(state,group.key,i,model.isTimed(group.prescription))).some(Boolean))?"done":"";
+    var skipCls=state.skipped[ex.id]?"skipped":"",doneCls=groups.some((group)=>Array.from({length:group.count},(_,i)=>model.isCompleted(state,group.key,i,model.groupIsTimed(group))).some(Boolean))?"done":"";
     var recMatch=ex.meta.match(/rec (\d+)s/),recSec=recMatch?parseInt(recMatch[1]):0;
-    h+='<div class="ex '+doneCls+' '+skipCls+'"><div class="ex-head"><div style="flex:1"><div class="ex-name">'+escapeHtml(ex.name)+'</div><div class="ex-meta">'+formatMeta(escapeHtml(ex.meta))+'</div></div>';
+    var actualNames=groups.map(group=>model.performedGroup(group,state));
+    var title=actualNames.some(group=>group.originalName)?actualNames.map(group=>group.name).join(" + "):ex.name;
+    h+='<div id="workout-ex-'+index+'" tabindex="-1" class="ex '+doneCls+' '+skipCls+'"><div class="ex-head"><div style="flex:1"><div class="ex-name">'+escapeHtml(title)+'</div><div class="ex-meta">'+formatMeta(escapeHtml(ex.meta))+'</div></div>';
     h+='<button class="skip-btn '+(state.skipped[ex.id]?'on':'')+'" aria-pressed="'+Boolean(state.skipped[ex.id])+
       '" onclick="toggleSkip(\''+ex.id+'\')">'+(state.skipped[ex.id]?'Riprendi':'Salta')+'</button></div>';
-    groups.forEach((group)=>{
-      var actual=state.actualSets[group.key]||[], inputs=state.seriesInputs[group.key]||[], timed=model.isTimed(group.prescription);
+    actualNames.forEach((group,groupIndex)=>{
+      var actual=state.actualSets[group.key]||[], inputs=state.seriesInputs[group.key]||[], timed=model.groupIsTimed(group);
       h+='<div class="workout-group">'+(groups.length>1?'<p>'+escapeHtml(group.name)+' · '+escapeHtml(group.prescription)+'</p>':'')+
-        latestExerciseHtml(previous.get(group.name.trim().toLowerCase()))+exerciseGuideHtml(group,ex);
+        latestExerciseHtml(previous.get(group.name.trim().toLowerCase()))+exerciseGuideHtml(group,group.originalName?{}:ex)+
+        exerciseAlternativesHtml(groups[groupIndex],group,index,groupIndex)+(timed?executionTimerHtml(group.prescription,group.key):"");
       if(!timed){
         h+='<label class="compact-note" for="mode-'+group.key+'">Carico indicato</label><br><select id="mode-'+group.key+'" onchange="setLoadMode(\''+group.key+'\',this.value)">'+
           '<option value="total">Peso totale / attrezzo singolo</option><option value="per_hand"'+(state.loadModes[group.key]==="per_hand"?" selected":"")+'>Per mano · due manubri</option></select>';
@@ -386,8 +385,13 @@ function renderWorkout(day,main){
       h+='</div><input class="load-input" placeholder="Note dell’esercizio" aria-label="Note per '+escapeHtml(group.name)+'" maxlength="400" value="'+escapeHtml(state.loads[group.key]||"")+'" oninput="setLoad(\''+group.key+'\',this.value)"></div>';
     });
     if(recSec>0)h+='<div class="ex-actions"><button onclick="manualTimer('+recSec+')">Avvia recupero · '+recSec+' s</button></div>';
+    h+=nextExerciseHtml(index+1<exs.length?"workout-ex-"+(index+1):"workout-finish");
     h+='</div>';
   });
+  h+='<div class="card-box workout-finish" id="workout-finish" tabindex="-1"><h3>Riepilogo seduta</h3>'+
+    '<p class="compact-note">Controlla le serie registrate prima di salvare.</p><p id="workout-finish-volume"></p>'+
+    '<div class="nutrition-actions"><button type="button" class="btn primary" onclick="fineSeduta()">Salva e termina seduta</button>'+
+    '<button type="button" class="btn" onclick="resetDay()">Nuova seduta</button></div></div>';
   main.innerHTML=h;
   updateDraftVolume();
 }
@@ -404,12 +408,13 @@ function exerciseGuideHtml(group,exercise){
 
 function renderMobility(day,main){
   var h='<div class="day-head"><h2>'+escapeHtml(day.title)+'</h2><div class="meta">'+escapeHtml(day.subtitle)+'</div></div>';
-  day.exercises.forEach(function(ex){
+  day.exercises.forEach(function(ex,index){
     var checked=Boolean(state.checks[ex.id]);
-    h+='<div class="card-box mobility-card"><button class="check-item '+(checked?"checked":"")+'" aria-pressed="'+checked+
+    h+='<div class="card-box mobility-card" id="workout-ex-'+index+'" tabindex="-1"><button class="check-item '+(checked?"checked":"")+'" aria-pressed="'+checked+
       '" onclick="toggleCheck(\''+ex.id+'\')"><span class="check-box" aria-hidden="true">'+(checked?'✓':'')+
       '</span><span><span class="check-name">'+escapeHtml(ex.name)+'</span><br><span class="check-meta">'+escapeHtml(ex.meta)+'</span></span></button>';
-    for(var group of model.exerciseGroups(ex))h+=exerciseGuideHtml(group,ex);
+    for(var group of model.exerciseGroups(ex))h+=exerciseGuideHtml(group,ex)+executionTimerHtml(group.prescription,group.key);
+    if(index+1<day.exercises.length)h+=nextExerciseHtml("workout-ex-"+(index+1));
     h+='</div>';
   });
   main.innerHTML=h;
@@ -713,9 +718,34 @@ function toggleTech(id){var el=document.getElementById("tech-"+id);if(el)el.clas
 function toggleMuscles(id){var el=document.getElementById("muscles-"+id);if(el)el.classList.toggle("show")}
 function manualTimer(s){if(s>0)startTimer(s)}
 
-var timerInterval=null,timerEnd=0;
-function startTimer(s){if(timerInterval)clearInterval(timerInterval);timerEnd=Date.now()+s*1000;var el=document.getElementById("timer");el.className="show active";updateTimer();timerInterval=setInterval(updateTimer,200)}
-function updateTimer(){var el=document.getElementById("timer"),s=model.timerRemaining(timerEnd);if(s>0)el.textContent=s+"s";else{clearInterval(timerInterval);timerInterval=null;el.className="show done";el.textContent="Recupero";beep();if(navigator.vibrate)navigator.vibrate([200,100,200]);var ended=timerEnd;setTimeout(function(){if(ended===timerEnd)el.className=""},4000)}}
+var timerInterval=null,timerEnd=0,timerMode="";
+function stopTimer(){
+  clearInterval(timerInterval);timerInterval=null;timerEnd=0;timerMode="";
+  document.getElementById("timer").className="";
+}
+function startExecutionTimer(key,min,max){
+  var input=document.getElementById("execution-"+key);
+  if(input&&!input.reportValidity())return;
+  var seconds=input?Number(input.value):min;
+  if(Number.isInteger(seconds)&&seconds>=min&&seconds<=max)startTimer(seconds,"Esecuzione");
+}
+function startTimer(s,mode="Recupero"){
+  if(timerInterval&&timerMode==="Esecuzione"&&mode==="Recupero")return;
+  stopTimer();
+  timerMode=mode;timerEnd=Date.now()+s*1000;document.getElementById("timer").className="show active";
+  updateTimer();timerInterval=setInterval(updateTimer,200);
+}
+function updateTimer(){
+  var el=document.getElementById("timer"), label=document.getElementById("timer-label"),s=model.timerRemaining(timerEnd);
+  if(s>0){
+    label.textContent=timerMode+" · "+Math.floor(s/60)+":"+String(s%60).padStart(2,"0");
+    return;
+  }
+  clearInterval(timerInterval);timerInterval=null;
+  el.className="show done";label.textContent=timerMode==="Esecuzione"?"Esecuzione terminata":"Recupero terminato";
+  beep();if(navigator.vibrate)navigator.vibrate([200,100,200]);
+  var ended=timerEnd;setTimeout(function(){if(ended===timerEnd)stopTimer()},4000);
+}
 var audioCtx=null;
 function beep(){try{if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();var o=audioCtx.createOscillator(),g=audioCtx.createGain();o.frequency.value=880;o.type="sine";o.connect(g);g.connect(audioCtx.destination);g.gain.setValueAtTime(0.3,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.4);o.start(audioCtx.currentTime);o.stop(audioCtx.currentTime+0.5)}catch(e){}}
 

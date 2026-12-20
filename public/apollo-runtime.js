@@ -113,6 +113,7 @@ function exerciseDetailsHtml(detail) {
     return values.filter(Boolean).join(" × ");
   });
   let html = '<div class="history-exercise"><strong>' + escapeHtml(detail.name || "Esercizio") + '</strong>';
+  if(detail.original_name)html+='<p class="compact-note">Al posto di '+escapeHtml(detail.original_name)+'</p>';
   if (detail.skipped) html += '<p class="compact-note">Saltato</p>';
   const description = lines.some(Boolean) ? lines.map((line, i) => line || "Serie " + (i + 1) + " senza dettaglio").join(" · ")
     : sets.length ? sets.length + (sets.length === 1 ? " serie completata" : " serie completate") : "";
@@ -310,6 +311,63 @@ function updateDraftVolume() {
   const completed = details.reduce((sum,item) => sum + item.sets.filter((set) => set.completed).length,0);
   label.textContent = completed + " serie completate" + (total.counted ? " · Volume " + formatKg(total.kg) : "") +
     (total.counted && total.missing ? " (parziale)" : "");
+  const summary=document.getElementById("workout-finish-volume");
+  if(summary)summary.textContent=label.textContent;
+}
+
+function nextExerciseHtml(id) {
+  const label=id==="workout-finish"?"Fine esercizio · Riepilogo":"Fine esercizio · Successivo";
+  return '<button class="btn next-exercise" type="button" onclick="jumpToExercise(\''+id+'\')">'+label+'</button>';
+}
+
+function jumpToExercise(id) {
+  const target=document.getElementById(id);
+  if(!target)return;
+  target.focus({preventScroll:true});
+  target.scrollIntoView({block:"start",behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"});
+}
+
+function groupHasWorkoutData(key) {
+  return (state.done[key]||[]).some(Boolean)||(state.actualSets[key]||[]).some(value=>value?.trim())||
+    (state.seriesInputs[key]||[]).some(set=>set?.kg?.trim()||set?.reps?.trim())||Boolean(state.loads[key]?.trim());
+}
+
+function exerciseAlternativesHtml(original,performed,exerciseIndex,groupIndex) {
+  const options=model.exerciseAlternatives(original);
+  if(!options.length)return "";
+  const locked=groupHasWorkoutData(original.key);
+  const control='<label>Movimento per questa seduta<select onchange="changeExerciseAlternative('+exerciseIndex+','+groupIndex+',this.value)"'+
+    (locked?' disabled':'')+'><option value="-1">'+escapeHtml(original.name)+'</option>'+
+    options.map((name,i)=>'<option value="'+i+'"'+(performed.originalName&&name===performed.name?' selected':'')+'>'+escapeHtml(name)+'</option>').join("")+
+    '</select></label>';
+  return '<details class="exercise-guide exercise-alternatives"><summary>Attrezzatura occupata?</summary><div class="guide-content">'+control+
+    '<p class="compact-note">'+(locked?'La scelta si blocca dopo aver registrato una serie, un carico o una nota.':'Scegli un carico adatto alla variante.')+'</p></div></details>';
+}
+
+function changeExerciseAlternative(exerciseIndex,groupIndex,value) {
+  const original=activeWorkout()?.day.exercises[exerciseIndex];
+  if(!original)return;
+  const group=model.exerciseGroups(original)[groupIndex];
+  if(!group||groupHasWorkoutData(group.key))return;
+  const alternatives=state.exerciseAlternatives??={};
+  const replacement=model.exerciseAlternatives(group)[Number(value)];
+  if(replacement)alternatives[group.key]=replacement;
+  else delete alternatives[group.key];
+  delete state.loadModes[group.key];
+  saveLocal();
+  renderMain();
+  jumpToExercise("workout-ex-"+exerciseIndex);
+}
+
+function executionTimerHtml(prescription,key) {
+  const time=model.executionDuration(prescription);
+  if(!time)return "";
+  const range=time.min!==time.max;
+  return '<div class="execution-timer">'+(range?'<label>Secondi'+(time.perSide?' per lato':'')+
+    '<input type="number" id="execution-'+key+'" min="'+time.min+'" max="'+time.max+'" step="1" required value="'+time.min+'"></label>':'')+
+    '<button type="button" class="btn" onclick="startExecutionTimer(\''+key+'\','+time.min+','+time.max+')">Avvia esecuzione'+
+    (range?"":" · "+time.min+" s"+(time.perSide?" per lato":""))+'</button>'+
+    (time.perSide?'<small>Avvia di nuovo quando cambi lato.</small>':'')+'</div>';
 }
 
 function setActual(key, index, value) {
@@ -344,6 +402,7 @@ function clearWorkout(workout, savedSession = false) {
       delete state.done[key];
       delete state.actualSets[key];
       delete state.seriesInputs[key];
+      if(state.exerciseAlternatives)delete state.exerciseAlternatives[key];
       if (savedSession) delete state.loads[key];
     }
     delete state.skipped[exercise.id];
@@ -356,9 +415,10 @@ async function fineSeduta() {
   if (!currentUser || !workout || workout.code === "mob" || workout.day.kind === "mobility") return;
   const { day, key, code, template } = workout;
   if (!state.drafts[key]) { setStatus("Segna almeno una serie o inserisci un carico per iniziare"); return; }
-  const groups = day.exercises.filter((exercise) => !state.skipped[exercise.id]).flatMap(model.exerciseGroups);
+  const groups = day.exercises.filter((exercise) => !state.skipped[exercise.id]).flatMap(model.exerciseGroups)
+    .map(group=>model.performedGroup(group,state));
   for (const group of groups) {
-    if (model.isTimed(group.prescription)) continue;
+    if (model.groupIsTimed(group)) continue;
     for (const input of (state.seriesInputs[group.key] || []).slice(0,group.count)) {
       if ((input?.kg?.trim() && model.readWeight(input.kg)===null) ||
           (input?.reps?.trim() && model.readReps(input.reps)===null)) {
@@ -384,6 +444,7 @@ async function fineSeduta() {
     return;
   }
   if (saved) {
+    if(typeof stopTimer==="function"&&timerInterval)stopTimer();
     clearWorkout(workout, true);
     saveLocal();
     renderMain();
@@ -400,6 +461,7 @@ function resetDay() {
   const workout = activeWorkout();
   if (!workout) return;
   if (!confirm("Iniziare una nuova seduta e azzerare le spunte correnti?")) return;
+  if(timerInterval)stopTimer();
   if (workout.code === "mob" || workout.day.kind === "mobility") {
     for (const exercise of workout.day.exercises) delete state.checks[exercise.id];
   } else clearWorkout(workout);

@@ -23,7 +23,16 @@
 }
 .mobility-card .check-item { width: 100%; color: var(--text); text-align: left; margin-bottom: 0; }
 .mobility-card .exercise-guide { margin-bottom: 0; }
-.footer-bar[hidden], .nav-scrim[hidden] { display: none; }
+.nav-scrim[hidden] { display: none; }
+.workout-finish, [id^="workout-ex-"] { scroll-margin-top: 85px; }
+.next-exercise { display:block; min-height:48px; margin:12px 0 0 auto; }
+.execution-timer { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; }
+.execution-timer label { display:flex; align-items:center; gap:8px; }
+.execution-timer label input { width:80px; min-height:48px; padding:6px; border:1px solid var(--border);
+  border-radius:8px; color:var(--text); background:var(--card2); font:inherit; }
+.execution-timer small { flex-basis:100%; color:var(--muted); }
+.exercise-alternatives select { margin:6px 0; }
+#timer.done #timer-stop { display:none; }
 
 .nutrition-overview h2, .nutrition-meal h3 { margin: 0 0 12px; }
 .nutrition-overview p { margin: 10px 0; }
@@ -165,7 +174,7 @@
 @media (max-width: 560px) { .home-grid { grid-template-columns: minmax(0,1fr); } .home-tile { min-height: 68px; } }
 
 @media (max-width: 767px) {
-  :root { --mobile-nav-height: 68px; --workout-actions-height: 76px; }
+  :root { --mobile-nav-height: 68px; }
   body { padding-bottom: 0; }
   #app-screen { min-height: 100dvh; }
   #app-screen > header {
@@ -194,9 +203,6 @@
     overflow-wrap: anywhere;
   }
   #main { padding: 12px 12px calc(var(--mobile-nav-height) + env(safe-area-inset-bottom) + 18px); }
-  #app-screen.has-workout-actions #main {
-    padding-bottom: calc(var(--mobile-nav-height) + var(--workout-actions-height) + env(safe-area-inset-bottom) + 18px);
-  }
   .day-head { padding: 15px; }
   .day-head h2 { font-size: clamp(20px, 5vw, 24px); line-height: 1.2; }
   .ex, .card-box { padding: 13px; border-radius: 16px; }
@@ -280,23 +286,12 @@
     background: #050a1399;
     z-index: 76;
   }
-  .footer-bar {
-    bottom: calc(var(--mobile-nav-height) + env(safe-area-inset-bottom));
-    min-height: var(--workout-actions-height);
-    padding: 7px 12px;
-    z-index: 60;
-  }
-  .footer-bar button { min-height: 50px; padding: 8px 12px; }
-  .footer-bar button.primary { flex: 1.6; }
   #timer {
     bottom: calc(var(--mobile-nav-height) + 12px + env(safe-area-inset-bottom));
     right: 12px;
     min-width: 92px;
-    padding: 10px 14px;
-    font-size: 20px;
+    padding: 6px 10px;
+    font-size: 16px;
     z-index: 70;
-  }
-  #app-screen.has-workout-actions #timer {
-    bottom: calc(var(--mobile-nav-height) + var(--workout-actions-height) + 12px + env(safe-area-inset-bottom));
   }
 }

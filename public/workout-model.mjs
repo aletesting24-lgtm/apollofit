@@ -1,4 +1,49 @@
 export { exerciseGuidance, exerciseKey } from "./exercise-guidance.mjs";
+import { exerciseKey } from "./exercise-guidance.mjs";
+
+const alternatives = {
+  "front-squat": ["Goblet squat", "Squat con manubri"],
+  "goblet-squat": ["Squat con manubri", "Squat a corpo libero"],
+  "stacco-rumeno": ["Stacco rumeno con manubri"],
+  trazioni: ["Rematore TRX", "Rematore con elastico"],
+  military: ["Military con manubri"],
+  "push-up-trx": ["Push-up"],
+  "gorilla-row": ["Rematore con manubrio"],
+  "bulgarian-split-squat": ["Split squat"],
+  "step-up-su-box": ["Split squat"],
+  "ab-wheel": ["Rollout con slider"],
+  "hanging-leg-raise": ["Reverse crunch"],
+  "copenhagen-plank": ["Plank laterale"],
+  landmine: ["Spinta diagonale con elastico"],
+  "face-pull": ["Face pull con elastico"],
+  lateral: ["Alzate laterali con elastico"],
+  calf: ["Calf raise in piedi"],
+  "sl-calf": ["Calf raise a una gamba"],
+  "floor-press-con-manubri": ["Push-up"],
+  "rematore-trx": ["Rematore con elastico"],
+  "rematore-con-manubrio": ["Rematore con elastico"],
+};
+
+export function exerciseAlternatives(group) {
+  return alternatives[exerciseKey(group.name)]??[];
+}
+
+export function performedGroup(group,state) {
+  const name=state.exerciseAlternatives?.[group.key];
+  return name&&exerciseAlternatives(group).includes(name)?{...group,name,originalName:group.name,guidance:undefined}:group;
+}
+
+export function executionDuration(prescription) {
+  const range=String(prescription??"").match(/^(\d+)(?:\s*[-–]\s*(\d+))?\s*(s|sec|min)(?:\s*\/\s*(lato))?\b/i);
+  if(!range)return null;
+  const factor=range[3].toLowerCase()==="min"?60:1;
+  const min=Number(range[1])*factor,max=Number(range[2]??range[1])*factor;
+  return min>0&&max>=min?{min,max,perSide:Boolean(range[4])}:null;
+}
+
+export function groupIsTimed(group){
+  return group.timed??isTimed(group.prescription);
+}
 
 export function localDay(value, timeZone = "Europe/Rome", offset = 0) {
   const date = new Date(value);
@@ -45,6 +90,7 @@ export function templateSession(template, code) {
           count: exercise.sets,
           prescription: quantity + unit + (target.per_side ? "/lato" : ""),
           guidance: exercise.guidance,
+          timed: target.unit === "seconds",
         };
       });
       const cues = block.source_cues;
@@ -63,18 +109,21 @@ export function templateSession(template, code) {
 }
 
 export function workoutSnapshot(exercises, state) {
-  return exercises.flatMap((exercise) => exerciseGroups(exercise).map((group) => {
+  return exercises.flatMap((exercise) => exerciseGroups(exercise).map((original) => {
+    const group=performedGroup(original,state);
     const skipped = Boolean(state.skipped[exercise.id]);
     return {
       exercise_id: group.key,
       name: group.name,
+      ...(group.originalName?{original_name:group.originalName}:{}),
+      ...(typeof group.timed==="boolean"?{timed:group.timed}:{}),
       load: state.loads[group.key] || "",
       prescription: group.prescription,
       weight_mode: state.loadModes?.[group.key] === "per_hand" ? "per_hand" : "total",
       skipped,
       sets: Array.from({ length: group.count }, (_, index) => {
         const inputs = state.seriesInputs?.[group.key]?.[index];
-        const timed = isTimed(group.prescription);
+        const timed = groupIsTimed(group);
         return {
           completed: !skipped && isCompleted(state, group.key, index, timed),
           actual: state.actualSets?.[group.key]?.[index] || "",
@@ -87,7 +136,7 @@ export function workoutSnapshot(exercises, state) {
 }
 
 export function isTimed(prescription) {
-  return /\d\s*(?:s|sec|min|m)\b/i.test(prescription || "");
+  return executionDuration(prescription)!==null;
 }
 
 export function readWeight(value) {
@@ -110,7 +159,7 @@ export function isCompleted(state, key, index, timed) {
 export function workoutVolume(details) {
   const result = { kg: 0, counted: 0, missing: 0 };
   for (const detail of details || []) {
-    if (detail.skipped || isTimed(detail.prescription)) continue;
+    if (detail.skipped || groupIsTimed(detail)) continue;
     for (const set of detail.sets || []) {
       if (!set.completed) continue;
       const kg = readWeight(set.kg), reps = readReps(set.reps);

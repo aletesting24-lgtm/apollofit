@@ -1,4 +1,4 @@
-import { exerciseKey, isTimed, localDay, readReps, readWeight } from "./workout-model.mjs";
+import { exerciseKey, groupIsTimed, localDay, readReps, readWeight } from "./workout-model.mjs";
 import { nutritionTargets, sumMeals } from "./nutrition.mjs";
 
 function average(values) {
@@ -53,7 +53,7 @@ export function formProgress(today, timeZone, days, sessions, profile, garminRow
     if(period===-1)continue;
     for (const detail of session.details||[]) {
       const key=exerciseKey(detail.name);
-      if(!key||detail.skipped||isTimed(detail.prescription))continue;
+      if(!key||detail.skipped||groupIsTimed(detail))continue;
       for (const set of detail.sets||[]) {
         const weight=readWeight(set.kg), reps=readReps(set.reps);
         if(!set.completed||weight===null||reps===null)continue;
