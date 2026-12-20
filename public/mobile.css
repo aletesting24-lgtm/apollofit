@@ -39,6 +39,7 @@
 .guided-heading { margin-top:14px; }
 .guided-step .guide-content { padding:0; }
 .guided-actions { display:flex; justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-top:12px; }
+.guided-checkpoint { padding:10px 12px; border-left:3px solid #7dd3fc; background:#101d31; border-radius:8px; }
 .guided-block .btn, .guided-actions .btn { min-height:48px; }
 .guided-video .guide-content a { display:inline-flex; align-items:center; min-height:44px; color:#b7e7fa; }
 .guided-player iframe { display:block; width:100%; aspect-ratio:16 / 9; min-height:200px; border:0; background:#0b1525; }

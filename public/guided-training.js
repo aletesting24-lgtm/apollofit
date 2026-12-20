@@ -51,8 +51,9 @@ const GUIDED_TRAINING = [
     ],
   },
   {
-    id: "handstand", title: "Verticale e controllo del corpo", duration: "8–12 min", equipment: "Parete libera e pavimento stabile",
+    id: "handstand", title: "Polsi, spalle e tronco", duration: "8–12 min", equipment: "Parete libera e pavimento stabile",
     goal: "Preparare polsi, spalle e tronco per la verticale a partire dagli appoggi a terra.",
+    checkpoint: "Completa gli spostamenti sui polsi e due tenute di 15 secondi al muro con respiro regolare e senza dolore.",
     video: {id: "Y3FSeSecjKA", start: 80, author: "Ryan Hurst · GMB Fitness", cue: "Il video parte dalla preparazione dei polsi. Le prime prove della scheda si fanno con i piedi a terra."},
     exercises: [
       {name: "Carico graduale sui polsi", dose: "2 serie da 6 spostamenti piccoli", seconds: 25,
@@ -69,7 +70,89 @@ const GUIDED_TRAINING = [
         tip: "Resta a questa variante finché l’appoggio è comodo. Prima di praticare una verticale assistita impara una discesa controllata, idealmente con un istruttore."},
     ],
   },
+  {
+    id: "handstand-pike", title: "Appoggio a V e a L", duration: "6–10 min", equipment: "Pavimento stabile e rialzo basso fissato",
+    goal: "Portare gradualmente più peso sulle mani con i piedi in appoggio.",
+    checkpoint: "Tieni la V o la L bassa per tre prove da 15 secondi, con braccia distese e ritorno a terra controllato.",
+    video: {id: "Ji99FIQWwA0", author: "Ryan Hurst · GMB Fitness", cue: "Guarda l’appoggio a V all’inizio e poi la forma a L. Usa un appoggio più basso se serve."},
+    exercises: [
+      {name: "V con piedi a terra", dose: "3 tenute da 10–15 secondi", seconds: 15,
+        technique: "Dalla quadrupedia solleva il bacino. Con ginocchia morbide, spingi il pavimento e porta lentamente le spalle verso le mani.",
+        muscles: "Spalle, dentato anteriore e addominali.", breathing: "Espira mentre trasferisci il peso e continua a respirare nella tenuta.",
+        tip: "Tieni entrambi i piedi a terra e avvicina le spalle solo fin dove mantieni il controllo."},
+      {name: "L bassa assistita", dose: "2–3 tenute da 10–15 secondi", seconds: 10,
+        technique: "Appoggia i piedi su un rialzo basso e immobile. Piega le anche e spingi il pavimento, poi scendi con un piede alla volta.",
+        muscles: "Spalle, tricipiti, avambracci e tronco.", breathing: "Espira mentre sali e respira durante la tenuta.",
+        tip: "Se manca un appoggio stabile o senti troppo carico sui polsi, ripeti la V a terra."},
+    ],
+  },
+  {
+    id: "handstand-exit", title: "Imparare a uscire", duration: "6–10 min", equipment: "Spazio libero ai lati e istruttore per le uscite in inversione",
+    goal: "Imparare a tornare sui piedi prima di salire più in alto.",
+    checkpoint: "Riesci a tornare a terra con controllo da una posizione bassa e hai provato l’uscita laterale con un istruttore.",
+    video: {id: "9ugnodXvObk", start: 63, author: "GMB Fitness", cue: "Il capitolo mostra come scegliere il lato di uscita. Parti dalle prove basse e fatti assistere per quelle in inversione."},
+    exercises: [
+      {name: "Rientro dalla V", dose: "3–5 rientri lenti", seconds: 20,
+        technique: "Dalla V a terra alleggerisci le mani e riporta il peso sui piedi prima di rialzarti.",
+        muscles: "Spalle, tronco e gambe.", breathing: "Espira durante il rientro e riprendi fiato prima della prova successiva.",
+        tip: "Lascia spazio davanti e ai lati e interrompi se perdi il controllo dell’appoggio."},
+      {name: "Uscita laterale a bassa altezza", dose: "3–5 prove con guida", seconds: 20,
+        technique: "Con un istruttore, prova il percorso laterale a bassa altezza prima di applicarlo a una verticale.",
+        muscles: "Spalle, tronco, glutei e gambe.", breathing: "Respira tra i tentativi e prova con calma.",
+        tip: "Se sei da solo, resta sul rientro dalla V e lascia questa fase da completare."},
+    ],
+  },
+  {
+    id: "handstand-wall", title: "Salita e tenuta al muro", duration: "8–12 min", equipment: "Parete libera, pavimento stabile e istruttore alle prime prove",
+    goal: "Abituarti all’inversione e costruire una linea stabile con il muro come riferimento.",
+    checkpoint: "Arrivi a tre tenute da 20 secondi con il petto verso il muro, respiri con calma e controlli ogni discesa.",
+    video: {id: "d6_lcWtQDxw", start: 7, author: "GMB Fitness", cue: "Guarda la camminata al muro. Inizia con i piedi bassi e riduci l’altezza se la discesa perde controllo."},
+    exercises: [
+      {name: "Camminata parziale al muro", dose: "3 salite brevi con ritorno", seconds: 15,
+        technique: "Con un istruttore, parti da una posizione comoda e fai pochi passi con i piedi sulla parete. Rientra invertendo il percorso.",
+        muscles: "Spalle, avambracci, addominali e glutei.", breathing: "Mantieni il respiro regolare durante salita e discesa.",
+        tip: "Aumenta l’altezza solo quando puoi scendere lentamente dalla quota attuale."},
+      {name: "Tenuta con petto verso il muro", dose: "3 tenute da 10 secondi, poi fino a 20", seconds: 10,
+        technique: "Dalla salita controllata spingi il pavimento e avvicina costole e bacino per trovare una linea stabile.",
+        muscles: "Spalle, dentato anteriore, addominali e glutei.", breathing: "Fai respiri brevi e regolari mentre tieni la posizione.",
+        tip: "Concludi la tenuta prima che le braccia o la discesa perdano controllo."},
+    ],
+  },
+  {
+    id: "handstand-float", title: "Equilibrio con il muro vicino", duration: "8–12 min", equipment: "Parete libera e spazio per l’uscita laterale",
+    goal: "Sentire come mani e spalle correggono l’equilibrio quando i piedi si alleggeriscono.",
+    checkpoint: "Riesci a staccare entrambi i piedi per 1–3 secondi in più prove e a tornare al muro o uscire con controllo.",
+    video: {id: "d6_lcWtQDxw", start: 36, author: "GMB Fitness", cue: "Guarda il distacco dal muro. Inizia alleggerendo un solo piede alla volta."},
+    exercises: [
+      {name: "Alleggerisci un piede", dose: "3 tentativi brevi per lato", seconds: 10, perSide: true,
+        technique: "Dalla tenuta al muro alleggerisci un piede mentre l’altro resta in contatto. Spingi il pavimento e usa le dita per dosare la pressione.",
+        muscles: "Avambracci, spalle e tronco.", breathing: "Espira piano quando riduci l’appoggio.",
+        tip: "Riappoggia il primo piede prima di cambiare lato."},
+      {name: "Breve distacco dei piedi", dose: "3–5 tentativi da 1–3 secondi", seconds: 3,
+        technique: "Quando il trasferimento è stabile, alleggerisci anche il secondo piede e riappoggialo appena perdi la linea.",
+        muscles: "Avambracci, spalle, addominali e glutei.", breathing: "Mantieni il respiro naturale tra le prove.",
+        tip: "Usa la tua uscita controllata se senti che il muro non è più raggiungibile con calma."},
+    ],
+  },
+  {
+    id: "handstand-free", title: "Ingresso e prime verticali libere", duration: "8–12 min", equipment: "Spazio libero e istruttore per i primi tentativi senza muro",
+    goal: "Dosare l’ingresso con una gamba e trovare un breve equilibrio senza appoggio.",
+    checkpoint: "Riesci a ripetere una breve tenuta libera di qualche secondo con ingresso e uscita controllati.",
+    video: {id: "d6_lcWtQDxw", start: 47, author: "GMB Fitness", cue: "Il capitolo mostra l’ingresso libero. Lo stesso video mostra prima la variante al muro, da usare come passaggio intermedio."},
+    exercises: [
+      {name: "Ingresso dosato verso il muro", dose: "3–5 ingressi singoli con pausa", seconds: 30,
+        technique: "Con guida, parti da un affondo e usa una gamba per salire. Cerca un contatto leggero con il muro prima di rientrare.",
+        muscles: "Spalle, tronco, glutei e gambe.", breathing: "Respira tra le prove e lascia uscire l’aria mentre sali.",
+        tip: "Se arrivi alla parete con slancio, riduci la spinta o torna al lavoro con appoggio."},
+      {name: "Primi tentativi di equilibrio libero", dose: "3–5 tentativi brevi con recupero", seconds: 30,
+        technique: "Con un istruttore e spazio libero, prova lo stesso ingresso usando la pressione delle dita per correggere piccoli spostamenti.",
+        muscles: "Avambracci, spalle, addominali e glutei.", breathing: "Respira tra i tentativi e riparti quando sei stabile.",
+        tip: "Usa il timer per la pausa. Chiudi ogni tentativo con un ritorno sui piedi controllato."},
+    ],
+  },
 ];
+
+const HANDSTAND_PHASES = GUIDED_TRAINING.filter(block=>block.checkpoint);
 
 let syncingGuidedProgress;
 let guidedSyncMessage = "";
@@ -169,42 +252,65 @@ function renderGuidedTraining(main) {
   const practice=state.guidedPractice;
   const block=GUIDED_TRAINING.find(item=>item.id===practice.active);
   const status='<p id="guided-sync-status" class="guided-meta" role="status">'+escapeHtml(guidedProgressStatus())+'</p>';
+  if(!block&&practice.handstandPath){
+    main.innerHTML='<button type="button" class="btn" onclick="openHandstandPath(false)">‹ Tutti i blocchi</button>'+
+      '<header class="home-heading guided-heading"><h2>Verticale e controllo del corpo</h2><p>Inizia dalle basi. Ripeti la fase finché raggiungi il criterio indicato.</p></header>'+status+
+      '<div class="guided-grid">'+HANDSTAND_PHASES.map((phase,index)=>guidedBlockHtml(phase,index)).join('')+'</div>';
+    return;
+  }
   if(!block){
     main.innerHTML='<header class="home-heading"><h2>Forza, mobilità e verticale</h2><p>Scegli un blocco da svolgere quando vuoi.</p></header>'+status+
-      '<div class="guided-grid">'+GUIDED_TRAINING.map(item=>{
-        const progress=practice.progress[item.id];
-        const step=progress?.exercise_index??0;
-        const resume=progress&&step<item.exercises.length;
-        return '<article class="card-box guided-block"><h3>'+item.title+'</h3><p>'+item.goal+'</p>'+
-          '<p class="guided-meta">'+item.duration+' · '+item.equipment+'</p>'+
-          (progress?.completed?'<p class="guided-meta">✓ Già completato</p>':'')+
-          '<button type="button" class="btn primary" onclick="openGuidedBlock(\''+item.id+'\')">'+
-          (resume?'Riprendi da '+(step+1):step===item.exercises.length?'Ripeti blocco':'Apri blocco')+
-          '<span class="guided-sr"> '+item.title+'</span></button></article>';
-      }).join('')+'</div>';
+      '<div class="guided-grid">'+GUIDED_TRAINING.filter(item=>!item.checkpoint).map(item=>guidedBlockHtml(item)).join('')+
+      '<article class="card-box guided-block"><h3>Verticale e controllo del corpo</h3>'+
+      '<p>Dai primi appoggi sulle mani alla verticale libera.</p><p class="guided-meta">'+
+      HANDSTAND_PHASES.filter(phase=>practice.progress[phase.id]?.completed).length+' di '+HANDSTAND_PHASES.length+' fasi completate</p>'+
+      '<button type="button" class="btn primary" onclick="openHandstandPath(true)">Apri percorso verticale</button></article></div>';
     return;
   }
 
   const index=practice.progress[block.id]?.exercise_index??0;
   const exercise=block.exercises[index];
-  const back='<button type="button" class="btn" onclick="openGuidedBlock()">‹ Tutti i blocchi</button>';
+  const phase=HANDSTAND_PHASES.indexOf(block);
+  const back=phase>=0?'<button type="button" class="btn" onclick="openHandstandPath(true)">‹ Fasi della verticale</button>':
+    '<button type="button" class="btn" onclick="openGuidedBlock()">‹ Tutti i blocchi</button>';
   if(!exercise){
-    main.innerHTML=back+'<header class="home-heading guided-heading"><h2>Blocco completato</h2><p>'+block.title+'</p></header>'+status+
-      '<button type="button" class="btn primary" onclick="openGuidedBlock(\''+block.id+'\')">Ripeti blocco</button>';
+    const next=phase>=0?HANDSTAND_PHASES[phase+1]:null;
+    main.innerHTML=back+'<header class="home-heading guided-heading"><h2>'+(phase>=0?'Fase completata':'Blocco completato')+'</h2><p>'+block.title+'</p></header>'+status+
+      '<div class="guided-actions"><button type="button" class="btn" onclick="openGuidedBlock(\''+block.id+'\')">'+
+      (phase>=0?'Ripeti fase':'Ripeti blocco')+'</button>'+
+      (next?'<button type="button" class="btn primary" onclick="openGuidedBlock(\''+next.id+'\')">Apri fase successiva</button>':'')+'</div>';
     return;
   }
 
   const guidance=[["Tecnica",exercise.technique],["Muscoli",exercise.muscles],["Respirazione",exercise.breathing],["Consigli",exercise.tip]];
   const key='guided-'+block.id+'-'+index;
-  main.innerHTML=back+'<header class="home-heading guided-heading"><h2>'+block.title+'</h2><p>'+block.equipment+'</p></header>'+status+
+  const isLast=index+1===block.exercises.length;
+  main.innerHTML=back+'<header class="home-heading guided-heading"><h2>'+block.title+'</h2><p>'+
+    (phase>=0?'Fase '+(phase+1)+' di '+HANDSTAND_PHASES.length+' · ':'')+block.equipment+'</p></header>'+status+
     guidedVideoHtml(block.video)+
     '<article class="card-box guided-block guided-step"><p class="guided-meta">Esercizio '+(index+1)+' di '+block.exercises.length+'</p>'+
     '<h3>'+exercise.name+'</h3><p>'+exercise.dose+'</p><dl class="guide-content">'+
     guidance.map(([label,content])=>'<dt>'+label+'</dt><dd>'+content+'</dd>').join('')+'</dl>'+
     executionTimerHtml(exercise.seconds+'s'+(exercise.perSide?'/lato':''),key)+
+    (isLast&&block.checkpoint?'<p class="guided-checkpoint"><strong>Quando passare oltre</strong><br>'+block.checkpoint+'</p>':'')+
     '<div class="guided-actions">'+(index>0?'<button type="button" class="btn" onclick="advanceGuidedExercise('+index+',-1)">Indietro</button>':'')+
+    (isLast&&block.checkpoint?'<button type="button" class="btn" onclick="repeatHandstandPhase()">Ripeti questa fase</button>':'')+
     '<button type="button" class="btn primary" onclick="advanceGuidedExercise('+index+',1)">'+
-    (index+1===block.exercises.length?'Completa blocco':'Fine esercizio · Successivo')+'</button></div></article>';
+    (isLast?(block.checkpoint?'Criterio raggiunto':'Completa blocco'):'Fine esercizio · Successivo')+'</button></div></article>';
+}
+
+function guidedBlockHtml(block,phase=-1) {
+  const progress=state.guidedPractice.progress[block.id];
+  const step=progress?.exercise_index??0;
+  const previous=HANDSTAND_PHASES[phase-1];
+  const locked=previous&&!state.guidedPractice.progress[previous.id]?.completed;
+  return '<article class="card-box guided-block"><h3>'+(phase>=0?(phase+1)+'. ':'')+block.title+'</h3><p>'+block.goal+'</p>'+
+    '<p class="guided-meta">'+block.duration+' · '+block.equipment+'</p>'+
+    (progress?.completed?'<p class="guided-meta">'+(phase>=0?'✓ Già completata':'✓ Già completato')+'</p>':'')+
+    (locked?'<p class="guided-meta">Disponibile dopo la fase '+phase+'.</p>':
+      '<button type="button" class="btn primary" onclick="openGuidedBlock(\''+block.id+'\')">'+
+      (progress&&step<block.exercises.length?'Riprendi da '+(step+1):step===block.exercises.length?(phase>=0?'Ripeti fase':'Ripeti blocco'):(phase>=0?'Apri fase':'Apri blocco'))+
+      '<span class="guided-sr"> '+block.title+'</span></button>')+'</article>';
 }
 
 function guidedVideoHtml(video) {
@@ -231,8 +337,23 @@ function loadGuidedVideo(details) {
 function openGuidedBlock(id=null) {
   const practice=state.guidedPractice;
   const block=GUIDED_TRAINING.find(item=>item.id===id);
+  const previous=HANDSTAND_PHASES[HANDSTAND_PHASES.indexOf(block)-1];
+  if(previous&&!practice.progress[previous.id]?.completed)return;
   if(block&&practice.progress[id]?.exercise_index===block.exercises.length)recordGuidedProgress(block,0);
   practice.active=block?.id??null;
+  showGuidedStep();
+}
+
+function openHandstandPath(visible) {
+  state.guidedPractice.active=null;
+  state.guidedPractice.handstandPath=visible;
+  showGuidedStep();
+}
+
+function repeatHandstandPhase() {
+  const block=HANDSTAND_PHASES.find(item=>item.id===state.guidedPractice.active);
+  if(!block)return;
+  recordGuidedProgress(block,0);
   showGuidedStep();
 }
 
