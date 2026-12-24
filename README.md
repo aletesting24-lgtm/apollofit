@@ -44,11 +44,11 @@ a riposo riguarda il giorno del risveglio.
 5. In [app-config.js](public/app-config.js) imposta l’URL e la chiave pubblicabile
    Supabase. Configura Cloudflare Pages con questo repository, directory di output
    `public` e senza build. La configurazione è nel file `wrangler.toml`.
-   Il Coach è opzionale. Per abilitarlo, imposta
-   `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `APOLLOFIT_OWNER_ID`
-   nel progetto Cloudflare, oltre al segreto `ANTHROPIC_API_KEY`. Quando la
-   casella **Usa check-in, Garmin e storico** è selezionata, Anthropic riceve
-   anche un riepilogo dei dati recenti e un estratto della conversazione.
+   Il Coach usa il binding `COACH_AI` di Cloudflare Workers AI. Imposta
+   `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `APOLLOFIT_OWNER_ID` nel progetto
+   Pages. Tieni il piano Workers Free per bloccare l’uso al limite gratuito.
+   Quando selezioni **Usa check-in, Garmin e storico**, Workers AI elabora anche
+   un riepilogo dei dati recenti e un estratto della conversazione.
 
 ## Prova dopo la pubblicazione
 

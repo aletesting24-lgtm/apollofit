@@ -80,8 +80,8 @@ function coachChatHtml() {
     '<div class="chat-box" id="chat-box" role="log" aria-label="Conversazione con il Coach">'+state.chat.slice(-30).map(chatMessageHtml).join("")+'</div>'+
     '<form class="coach-field" onsubmit="event.preventDefault();askCoach()"><label for="chat-input">Scrivi al Coach</label>'+
     '<textarea id="chat-input" rows="3" maxlength="2000" placeholder="Es. Come sto recuperando dal giorno B?"></textarea>'+
-    '<label class="coach-share"><input type="checkbox" id="coach-share-data" checked> Usa check-in, Garmin e storico</label>'+
-    '<p class="compact-note">Se il Coach AI è attivo, Anthropic elabora la domanda e, con la casella selezionata, il riepilogo e gli ultimi messaggi. Il riepilogo automatico funziona anche sul telefono.</p>'+
+    '<label class="coach-share"><input type="checkbox" id="coach-share-data"> Usa check-in, Garmin e storico</label>'+
+    '<p class="compact-note">Cloudflare Workers AI elabora la domanda. Con la casella selezionata invii anche il riepilogo dei dati e gli ultimi messaggi.</p>'+
     '<button type="submit" class="btn primary" id="coach-send">Invia al Coach</button></form></section>';
 }
 

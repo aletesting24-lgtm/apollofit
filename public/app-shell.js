@@ -652,19 +652,20 @@ async function askCoach(){
   saveLocal();
   refresh(true);
   coachRequest=(async()=>{
-    let answer,role="coach";
+    let answer,role="coach",limitReached=false;
     try{
       if(!navigator.onLine)throw new Error();
       const session=(await sb.auth.getSession()).data.session;
       if(!session||state!==accountState)throw new Error();
       const response=await fetch("/coach-chat",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},
-        body:JSON.stringify({question,context,history})});
+        body:JSON.stringify({question,context,history}),signal:AbortSignal.timeout(25000)});
+      limitReached=response.status===429;
       const data=await response.json();
       if(!response.ok||!data.answer)throw new Error();
       answer=data.answer;
     }catch{
       role="system";
-      answer=(navigator.onLine?"Coach AI non disponibile.\n":"Sei offline.\n")+coachLocalSummary(context,question);
+      answer=(limitReached?"Limite gratuito del Coach raggiunto. Riprova più tardi.\n":navigator.onLine?"Coach AI non disponibile.\n":"Sei offline.\n")+coachLocalSummary(context,question);
     }
     if(state!==accountState)return;
     state.chat.push({role,text:answer});
