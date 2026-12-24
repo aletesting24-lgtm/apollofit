@@ -51,6 +51,49 @@ const GUIDED_TRAINING = [
     ],
   },
   {
+    id: "extra-aerobic", title: "Aerobico + Mobilità", duration: "42 min", equipment: "Skillrun o cyclette, parete e tappetino",
+    extra: "Resistenza aerobica facile e mobilità",
+    goal: "Costruire resistenza di base e muovere caviglie, anche e torace con carico leggero.",
+    exercises: [
+      {name: "Avvio graduale", minutes: 5, dose: "5 min di camminata o cyclette facile", seconds: 300,
+        technique: "Inizia con passi naturali o pedalata leggera. Aumenta il ritmo poco alla volta.",
+        muscles: "Polpacci, quadricipiti e glutei.", breathing: "Respira comodo.", tip: "Usa questo tratto per trovare un’andatura che puoi mantenere a lungo."},
+      {name: "Aerobico continuo", minutes: 25, dose: "25 min a ritmo costante, senza pause programmate", seconds: 1500,
+        technique: "Cammina in avanti su Skillrun o pedala con resistenza leggera. Mantieni un ritmo regolare.",
+        muscles: "Gambe e glutei.", breathing: "Rallenta se fai fatica a parlare per frasi intere.", tip: "Regola velocità o resistenza in base al respiro della giornata."},
+      {name: "Defaticamento", minutes: 4, dose: "4 min molto facili sulla stessa macchina", seconds: 240,
+        technique: "Abbassa gradualmente il ritmo prima di fermarti.", muscles: "Gambe e glutei.",
+        breathing: "Lascia che il respiro torni tranquillo.", tip: "Prenditi il tempo per una transizione calma alla mobilità."},
+      {name: "Mobilità di caviglie, anche e torace", minutes: 8, dose: "2 giri · Caviglia al muro 6 per lato · Rotazioni delle anche da seduto 5 per lato · Rotazione toracica sul fianco 5 per lato",
+        recovery: "15–20 s tra esercizi e 30 s tra i giri", seconds: 480,
+        technique: "Tieni il tallone a terra alla parete. Da seduto ruota le anche con le ginocchia piegate. Sul fianco, apri il braccio superiore con le ginocchia sovrapposte.",
+        muscles: "Polpacci, rotatori dell’anca e muscoli del torace.", breathing: "Espira mentre aumenti leggermente l’ampiezza.", tip: "Muoviti lentamente e resta in un’ampiezza comoda."},
+    ],
+  },
+  {
+    id: "extra-strength", title: "Forza + Controllo", duration: "42 min", equipment: "Panca, manubri, lat machine, spazio laterale e kettlebell facoltativo",
+    extra: "Preparazione atletica full body",
+    goal: "Allenare spinta, tirata, forza su una gamba e controllo degli appoggi.",
+    video: {id: "gX88RvcU9w0", author: "Jared De Thierry · Coach JDT", cue: "Riferimento per forza e appoggi. Nel video trovi l’affondo laterale, una variante dell’affondo in avanti."},
+    exercises: [
+      {name: "Attivazione", minutes: 6, dose: "3 min di camminata facile, poi 1 giro da 6 squat, 5 affondi senza carico per lato e 6 piegamenti delle anche", seconds: 360,
+        technique: "Parti a corpo libero e prova gli appoggi che userai nei blocchi successivi.", muscles: "Gambe, glutei e tronco.",
+        breathing: "Respira con ritmo regolare.", tip: "Se vuoi provare i passi dentro e fuori, falli su due righe a terra per 2×20 s con 30 s di pausa, entro questi 6 min."},
+      {name: "Balzo laterale con arresto", minutes: 7, dose: "2×4 per lato a corpo libero", recovery: "75–90 s dopo entrambi i lati", rest: 90,
+        technique: "Fai un balzo corto, assorbi con anca e ginocchio e fermati prima della ripetizione successiva.", muscles: "Glutei, quadricipiti e polpacci.",
+        breathing: "Espira nell’arresto e riprendi fiato prima di ripartire.", tip: "Alternativa nello stesso blocco: girata con kettlebell alla spalla 2×4 per braccio, se la tecnica è stabile. Usa lo stesso recupero."},
+      {name: "Panca inclinata e lat machine", minutes: 12, dose: "3×8–10 per esercizio, alternate", recovery: "30–45 s dalla panca alla lat machine, poi 75–90 s prima del giro successivo", rest: 90,
+        technique: "In panca controlla la discesa dei manubri. Alla lat machine porta la sbarra verso la parte alta del petto senza slancio.", muscles: "Pettorali, tricipiti, dorsali e bicipiti.",
+        breathing: "Espira nella spinta e nella tirata. Inspira durante il ritorno.", tip: "Usa i tuoi 15 kg in panca se ti restano circa due ripetizioni pulite a fine serie."},
+      {name: "Affondi e stacco su una gamba", minutes: 12, dose: "2×6–8 per lato per ciascun esercizio", recovery: "60–75 s dopo entrambi i lati", rest: 75,
+        technique: "Negli affondi mantieni il piede ben appoggiato. Nello stacco porta indietro l’anca e tieni il bacino stabile.", muscles: "Quadricipiti, glutei e posteriori della coscia.",
+        breathing: "Inspira mentre scendi ed espira nella risalita.", tip: "Puoi usare l’affondo laterale al posto di quello avanti per lavorare sul trasferimento del peso."},
+      {name: "Hollow hold e chiusura", minutes: 5, dose: "2 tenute da 20–30 s, poi chiusura tranquilla", recovery: "45 s tra le tenute", seconds: 20, rest: 45,
+        technique: "Da supino avvicina le costole al bacino e mantieni la zona lombare stabile.", muscles: "Addominali e flessori dell’anca.",
+        breathing: "Espira per trovare la posizione, poi respira normalmente.", tip: "Piega le ginocchia se perdi il contatto della schiena con il pavimento."},
+    ],
+  },
+  {
     id: "handstand", title: "Polsi, spalle e tronco", duration: "8–12 min", equipment: "Parete libera e pavimento stabile",
     goal: "Preparare polsi, spalle e tronco per la verticale a partire dagli appoggi a terra.",
     checkpoint: "Completa gli spostamenti sui polsi e due tenute di 15 secondi al muro con respiro regolare e senza dolore.",
@@ -260,11 +303,13 @@ function renderGuidedTraining(main) {
   }
   if(!block){
     main.innerHTML='<header class="home-heading"><h2>Forza, mobilità e verticale</h2><p>Scegli un blocco da svolgere quando vuoi.</p></header>'+status+
-      '<div class="guided-grid">'+GUIDED_TRAINING.filter(item=>!item.checkpoint).map(item=>guidedBlockHtml(item)).join('')+
+      '<div class="guided-grid">'+GUIDED_TRAINING.filter(item=>!item.checkpoint&&!item.extra).map(item=>guidedBlockHtml(item)).join('')+
       '<article class="card-box guided-block"><h3>Verticale e controllo del corpo</h3>'+
       '<p>Dai primi appoggi sulle mani alla verticale libera.</p><p class="guided-meta">'+
       HANDSTAND_PHASES.filter(phase=>practice.progress[phase.id]?.completed).length+' di '+HANDSTAND_PHASES.length+' fasi completate</p>'+
-      '<button type="button" class="btn primary" onclick="openHandstandPath(true)">Apri percorso verticale</button></article></div>';
+      '<button type="button" class="btn primary" onclick="openHandstandPath(true)">Apri percorso verticale</button></article></div>'+
+      '<section class="guided-section" aria-labelledby="skills-extra-title"><h2 id="skills-extra-title" tabindex="-1">Extra</h2>'+
+      '<div class="guided-grid">'+GUIDED_TRAINING.filter(item=>item.extra).map(item=>guidedBlockHtml(item)).join('')+'</div></section>';
     return;
   }
 
@@ -272,7 +317,8 @@ function renderGuidedTraining(main) {
   const exercise=block.exercises[index];
   const phase=HANDSTAND_PHASES.indexOf(block);
   const back=phase>=0?'<button type="button" class="btn" onclick="openHandstandPath(true)">‹ Fasi della verticale</button>':
-    '<button type="button" class="btn" onclick="openGuidedBlock()">‹ Tutti i blocchi</button>';
+    (block.extra?'<button type="button" class="btn" onclick="openGuidedBlock(null, true)">‹ Torna a Extra</button>':
+      '<button type="button" class="btn" onclick="openGuidedBlock()">‹ Tutti i blocchi</button>');
   if(!exercise){
     const next=phase>=0?HANDSTAND_PHASES[phase+1]:null;
     main.innerHTML=back+'<header class="home-heading guided-heading"><h2>'+(phase>=0?'Fase completata':'Blocco completato')+'</h2><p>'+block.title+'</p></header>'+status+
@@ -287,11 +333,14 @@ function renderGuidedTraining(main) {
   const isLast=index+1===block.exercises.length;
   main.innerHTML=back+'<header class="home-heading guided-heading"><h2>'+block.title+'</h2><p>'+
     (phase>=0?'Fase '+(phase+1)+' di '+HANDSTAND_PHASES.length+' · ':'')+block.equipment+'</p></header>'+status+
-    guidedVideoHtml(block.video)+
+    (block.video?guidedVideoHtml(block.video):'')+
     '<article class="card-box guided-block guided-step"><p class="guided-meta">Esercizio '+(index+1)+' di '+block.exercises.length+'</p>'+
-    '<h3>'+exercise.name+'</h3><p>'+exercise.dose+'</p><dl class="guide-content">'+
+    '<h3>'+exercise.name+'</h3><p>'+exercise.dose+'</p>'+
+    (exercise.minutes?'<p class="guided-meta">'+exercise.minutes+' min'+(exercise.recovery?' · Recupero '+exercise.recovery:'')+'</p>':'')+
+    '<dl class="guide-content">'+
     guidance.map(([label,content])=>'<dt>'+label+'</dt><dd>'+content+'</dd>').join('')+'</dl>'+
-    executionTimerHtml(exercise.seconds+'s'+(exercise.perSide?'/lato':''),key)+
+    (exercise.seconds?executionTimerHtml(exercise.seconds+'s'+(exercise.perSide?'/lato':''),key):'')+
+    (exercise.rest?executionTimerHtml(exercise.rest+'s',key+'-rest','Recupero'):'')+
     (isLast&&block.checkpoint?'<p class="guided-checkpoint"><strong>Quando passare oltre</strong><br>'+block.checkpoint+'</p>':'')+
     '<div class="guided-actions">'+(index>0?'<button type="button" class="btn" onclick="advanceGuidedExercise('+index+',-1)">Indietro</button>':'')+
     (isLast&&block.checkpoint?'<button type="button" class="btn" onclick="repeatHandstandPhase()">Ripeti questa fase</button>':'')+
@@ -305,7 +354,10 @@ function guidedBlockHtml(block,phase=-1) {
   const previous=HANDSTAND_PHASES[phase-1];
   const locked=previous&&!state.guidedPractice.progress[previous.id]?.completed;
   return '<article class="card-box guided-block"><h3>'+(phase>=0?(phase+1)+'. ':'')+block.title+'</h3><p>'+block.goal+'</p>'+
-    '<p class="guided-meta">'+block.duration+' · '+block.equipment+'</p>'+
+    '<p class="guided-meta">'+(block.extra?block.extra+' · ':'')+block.duration+' · '+block.equipment+'</p>'+
+    (block.extra?'<details class="guided-preview"><summary>Vedi serie e recuperi</summary><ol>'+block.exercises.map(exercise=>
+      '<li><strong>'+exercise.name+' · '+exercise.minutes+' min</strong><br>'+exercise.dose+
+      (exercise.recovery?'<br>Recupero '+exercise.recovery:'')+'</li>').join('')+'</ol></details>':'')+
     (progress?.completed?'<p class="guided-meta">'+(phase>=0?'✓ Già completata':'✓ Già completato')+'</p>':'')+
     (locked?'<p class="guided-meta">Disponibile dopo la fase '+phase+'.</p>':
       '<button type="button" class="btn primary" onclick="openGuidedBlock(\''+block.id+'\')">'+
@@ -324,7 +376,7 @@ function loadGuidedVideo(details) {
   const player=details.querySelector('.guided-player');
   if(!details.open){player.replaceChildren();return;}
   if(player.firstElementChild)return;
-  const video=GUIDED_TRAINING.find(block=>block.video.id===details.dataset.video&&String(block.video.start??0)===details.dataset.start)?.video;
+  const video=GUIDED_TRAINING.find(block=>block.video?.id===details.dataset.video&&String(block.video.start??0)===details.dataset.start)?.video;
   if(!video)return;
   const iframe=document.createElement('iframe');
   iframe.title='Video guida di '+video.author;
@@ -334,7 +386,7 @@ function loadGuidedVideo(details) {
   player.append(iframe);
 }
 
-function openGuidedBlock(id=null) {
+function openGuidedBlock(id=null,returnToExtra=false) {
   const practice=state.guidedPractice;
   const block=GUIDED_TRAINING.find(item=>item.id===id);
   const previous=HANDSTAND_PHASES[HANDSTAND_PHASES.indexOf(block)-1];
@@ -342,6 +394,7 @@ function openGuidedBlock(id=null) {
   if(block&&practice.progress[id]?.exercise_index===block.exercises.length)recordGuidedProgress(block,0);
   practice.active=block?.id??null;
   showGuidedStep();
+  if(returnToExtra)jumpToExercise("skills-extra-title");
 }
 
 function openHandstandPath(visible) {

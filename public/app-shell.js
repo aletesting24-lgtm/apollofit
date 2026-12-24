@@ -740,11 +740,11 @@ function setExecutionSeconds(key,value){
   state.executionSeconds[key]=value;
   saveLocal();
 }
-function startExecutionTimer(key){
+function startExecutionTimer(key,mode="Esecuzione"){
   var input=document.getElementById("execution-"+key);
   if(!input||!input.reportValidity())return;
   var seconds=input.valueAsNumber;
-  if(Number.isSafeInteger(seconds)&&seconds>0)startTimer(seconds,"Esecuzione");
+  if(Number.isSafeInteger(seconds)&&seconds>0)startTimer(seconds,mode);
 }
 function startTimer(s,mode="Recupero"){
   if(timerInterval&&timerMode==="Esecuzione"&&mode==="Recupero")return;

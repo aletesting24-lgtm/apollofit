@@ -359,14 +359,15 @@ function changeExerciseAlternative(exerciseIndex,groupIndex,value) {
   jumpToExercise("workout-ex-"+exerciseIndex);
 }
 
-function executionTimerHtml(prescription,key) {
+function executionTimerHtml(prescription,key,mode="Esecuzione") {
   const time=model.executionDuration(prescription);
   if(!time)return "";
   const seconds=state.executionSeconds[key]??time.min;
-  return '<div class="execution-timer"><label>Secondi'+(time.perSide?' per lato':'')+
+  return '<div class="execution-timer"><label>'+(mode==="Recupero"?'Secondi di recupero':'Secondi')+(time.perSide?' per lato':'')+
     '<input type="number" inputmode="numeric" id="execution-'+key+'" min="1" step="1" required value="'+escapeHtml(String(seconds))+
     '" oninput="setExecutionSeconds(\''+key+'\',this.value)"></label>'+
-    '<button type="button" class="btn" onclick="startExecutionTimer(\''+key+'\')">Avvia esecuzione</button>'+
+    '<button type="button" class="btn" onclick="startExecutionTimer(\''+key+'\''+(mode==="Recupero"?',\'Recupero\'':'')+')">'+
+    (mode==="Recupero"?'Avvia recupero':'Avvia esecuzione')+'</button>'+
     (time.perSide?'<small>Avvia di nuovo quando cambi lato.</small>':'')+'</div>';
 }
 
