@@ -92,7 +92,7 @@ var model, generatorModel, nutritionModel, formProgressModel, localKey, flushing
 var timeZone = window.APOLLOFIT_CONFIG?.timeZone || "Europe/Rome";
 function emptyState(){
   return {currentTab:"home",loads:{},skipped:{},done:{},actualSets:{},seriesInputs:{},executionSeconds:{},loadModes:{},drafts:{},pending:[],checks:{},
-    guidedPractice:{active:null,progress:{},pending:{}},
+    guidedPractice:{active:null,progress:{},pending:{}},postWorkoutEnergy:{},
     history:[],templates:[],templateSelection:null,food:{},garminActivities:[],garminRows:[],dailyHealth:[],garminStatus:null,hrv:{},userSettings:{maxHR:190},chat:[]};
 }
 var state = emptyState();
@@ -263,7 +263,7 @@ function refreshActivityList(){
 
 function sessionForDisplay(row){
   return {id:row.client_session_id,date:row.session_date,startedAt:row.started_at,day:row.workout_day,
-    title:row.session_title||PROGRAM[row.workout_day]?.title||"Seduta",doneSets:row.completed_sets,totalSets:row.total_sets,details:row.exercise_details};
+    title:row.session_title||PROGRAM[row.workout_day]?.title||"Seduta",doneSets:row.completed_sets,totalSets:row.total_sets,details:row.exercise_details,postEnergy:row.post_energy??null};
 }
 
 async function fetchFoodHistory(account){
@@ -281,7 +281,7 @@ async function fetchWorkoutHistory(account){
   var history=[],pageSize=100;
   for(var start=0;;start+=pageSize){
     var {data,error}=await sb.from("workout_sessions")
-      .select("id,client_session_id,session_date,started_at,workout_day,completed_sets,total_sets,exercise_details,session_title")
+      .select("id,client_session_id,session_date,started_at,workout_day,completed_sets,total_sets,exercise_details,session_title,post_energy")
       .eq("user_id",account).order("session_date",{ascending:false}).order("id",{ascending:false}).range(start,start+pageSize-1);
     if(error)return {error};
     history.push(...data);
@@ -297,8 +297,8 @@ async function refreshAppData(){
     await flushWorkoutQueue();
     await flushNutritionQueue();
     await Promise.all([loadAllDataFromSupabase(),syncGuidedProgress()]);
-    if(currentUser&&(["data","recupero","cronologia","coach","library"].includes(state.currentTab)||
-      (["home","diary","food","forma","protein"].includes(state.currentTab) && !document.getElementById("main").contains(document.activeElement))||
+    if(currentUser&&(["data","recupero","cronologia","library"].includes(state.currentTab)||
+      (["home","diary","food","forma","protein","coach"].includes(state.currentTab) && !document.getElementById("main").contains(document.activeElement))||
       (PROGRAM[state.currentTab] && !document.getElementById("main").contains(document.activeElement))))renderMain();
   })();
   try{await refreshing}catch(e){setStatus("Dati non aggiornati. Riprova quando torna la connessione.")}
@@ -371,8 +371,11 @@ function renderWorkout(workout,main){
       '" onclick="toggleSkip(\''+ex.id+'\')">'+(state.skipped[ex.id]?'Riprendi':'Salta')+'</button></div>';
     actualNames.forEach((group,groupIndex)=>{
       var actual=state.actualSets[group.key]||[], inputs=state.seriesInputs[group.key]||[], timed=model.groupIsTimed(group);
+      var last=previous.get(group.name.trim().toLowerCase());
       h+='<div class="workout-group">'+(groups.length>1?'<p>'+escapeHtml(group.name)+' · '+escapeHtml(group.prescription)+'</p>':'')+
-        latestExerciseHtml(previous.get(group.name.trim().toLowerCase()))+exerciseGuideHtml(group,group.originalName?{}:ex)+
+        latestExerciseHtml(last)+(!timed&&last?.weight&&!last.weight.legacy?
+          '<button type="button" class="btn previous-load" onclick="reusePreviousLoad('+index+','+groupIndex+')">Usa ultimo carico nella prossima serie vuota</button>':'')+
+        exerciseGuideHtml(group,group.originalName?{}:ex)+
         exerciseAlternativesHtml(groups[groupIndex],group,index,groupIndex)+(timed?executionTimerHtml(group.prescription,group.key):"");
       if(!timed){
         h+='<label class="compact-note" for="mode-'+group.key+'">Carico indicato</label><br><select id="mode-'+group.key+'" onchange="setLoadMode(\''+group.key+'\',this.value)">'+
@@ -398,6 +401,11 @@ function renderWorkout(workout,main){
   });
   h+='<div class="card-box workout-finish" id="workout-finish" tabindex="-1"><h3>Riepilogo seduta</h3>'+
     '<p class="compact-note">Controlla le serie registrate prima di salvare.</p><p id="workout-finish-volume"></p>'+
+    '<div class="coach-field"><label for="post-workout-energy">Come ti senti a fine seduta?</label>'+
+    '<select id="post-workout-energy" onchange="setPostWorkoutEnergy(this.value)">'+
+    '<option value="">Valutazione facoltativa</option>'+Array.from({length:10},(_,i)=>i+1).map(value=>
+      '<option value="'+value+'"'+(state.postWorkoutEnergy[workout.key]===value?' selected':'')+'>'+value+
+      (value===1?' · Stanco':value===10?' · Fortissimo':'')+'</option>').join('')+'</select></div>'+
     '<div class="nutrition-actions"><button type="button" class="btn primary" onclick="fineSeduta()">Salva e termina seduta</button>'+
     '<button type="button" class="btn" onclick="resetDay()">Nuova seduta</button></div></div>';
   if(["A","B","C"].includes(code)&&(!template||template.slug===BASE_WORKOUT_SLUG)){
@@ -568,7 +576,7 @@ function renderCoach(main){
   var acts=state.garminActivities||[];
   var advices=generateAdvice();
   var weekly=computeWeeklyLoad(acts);
-  var h='<div class="chart-card"><h3>📊 Storyboard carichi (6 settimane)</h3>';
+  var h=coachChatHtml()+'<details class="card-box coach-analysis"><summary>Carichi e recupero</summary><div class="chart-card"><h3>Carichi delle ultime 6 settimane</h3>';
   if(weekly.some(function(w){return w>0})){
     var maxW=Math.max.apply(null,weekly);var labels=["5w fa","4w fa","3w fa","2w fa","1w fa","Questa"];
     h+='<div class="bar-chart" style="height:140px">';
@@ -614,65 +622,53 @@ function renderCoach(main){
   advices.forEach(function(a){h+='<div class="coach-card '+(a.level==="high"?"high":a.level==="ok"?"ok":"med")+'"><h4><span class="coach-icon">'+a.icon+'</span>'+a.title+'</h4><p>'+a.body+'</p></div>'});
   h+='</div>';
 
-  h+='<div class="card-box" style="margin-top:14px"><h3>💬 Chiedi al coach AI</h3>';
-  h+='<p style="font-size:12px">Se hai configurato ANTHROPIC_API_KEY su Netlify, puoi fare domande libere.</p>';
-  h+='<div class="suggested-q">';
-  h+='<button onclick="askSuggested(\'Devo fare scarico questa settimana?\')">Devo scaricare?</button>';
-  h+='<button onclick="askSuggested(\'Cosa mangio prima di una giornata sulla neve?\')">Cosa mangio in neve?</button>';
-  h+='<button onclick="askSuggested(\'Come strutturo la settimana con 2 uscite snowboard?\')">2 uscite neve?</button>';
-  h+='<button onclick="askSuggested(\'Sto progredendo sulla forza?\')">Sto progredendo?</button>';
-  h+='<button onclick="askSuggested(\'Come miglioro il pop per i salti?\')">Come miglioro il pop?</button>';
-  h+='</div>';
-  h+='<div class="chat-box" id="chat-box">';
-  if(state.chat && state.chat.length>0){
-    h+=state.chat.map(chatMessageHtml).join("");
-  } else {
-    h+='<div class="chat-msg system">Fai una domanda o usa un suggerimento sopra.</div>';
-  }
-  h+='</div>';
-  h+='<div class="chat-input-row"><input type="text" id="chat-input" placeholder="La tua domanda..." onkeypress="if(event.key===\'Enter\')askCoach()" /><button onclick="askCoach()">Invia</button></div>';
-  h+='<div id="chat-status" class="status-line" style="display:none"></div>';
-  h+='</div>';
-
-  main.innerHTML=h;
+  main.innerHTML=h+'</details>';
   setTimeout(function(){var cb=document.getElementById("chat-box");if(cb)cb.scrollTop=cb.scrollHeight},50);
 }
 
 function askSuggested(q){document.getElementById("chat-input").value=q;askCoach()}
 
+var coachRequest;
 async function askCoach(){
-  var input=document.getElementById("chat-input");
-  var q=input.value.trim();
-  if(!q)return;
-  if(!state.chat)state.chat=[];
-  state.chat.push({role:"user",text:q});
+  const input=document.getElementById("chat-input"), question=input?.value.trim();
+  if(!question||!currentUser||coachRequest)return;
+  const accountState=state;
+  const share=document.getElementById("coach-share-data").checked;
+  const context=share?coachContext(question):null;
+  const history=share?state.chat.filter(message=>message.role==="user"||message.role==="coach").slice(-4)
+    .map(message=>({role:message.role,text:message.text.slice(0,600)})):[];
+  const refresh=(loading=false)=>{
+    const box=document.getElementById("chat-box"),button=document.getElementById("coach-send");
+    if(button)button.disabled=loading;
+    if(!box)return;
+    box.innerHTML=state.chat.map(chatMessageHtml).join("")+(loading?'<div class="chat-msg system">Coach in risposta…</div>':'');
+    box.scrollTop=box.scrollHeight;
+  };
+  state.chat=state.chat.slice(-28).concat({role:"user",text:question});
   input.value="";
   saveLocal();
-  var box=document.getElementById("chat-box");
-  box.innerHTML="";
-  box.innerHTML=state.chat.map(chatMessageHtml).join("");
-  box.innerHTML+='<div class="chat-msg system" id="chat-loading">Attendo la risposta del coach…</div>';
-  box.scrollTop=box.scrollHeight;
-  try{
-    var session=(await sb.auth.getSession()).data.session;
-    if(!session)throw new Error("Accedi di nuovo ad ApolloFit.");
-    var resp=await fetch("/coach-chat",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},body:JSON.stringify({question:q})});
-    var data=await resp.json();
-    var loading=document.getElementById("chat-loading");if(loading)loading.remove();
-    if(data.error){state.chat.push({role:"system",text:"Errore: "+data.error})}
-    else{state.chat.push({role:"coach",text:data.answer})}
+  refresh(true);
+  coachRequest=(async()=>{
+    let answer,role="coach";
+    try{
+      if(!navigator.onLine)throw new Error();
+      const session=(await sb.auth.getSession()).data.session;
+      if(!session||state!==accountState)throw new Error();
+      const response=await fetch("/coach-chat",{method:"POST",headers:{"Content-Type":"application/json",Authorization:"Bearer "+session.access_token},
+        body:JSON.stringify({question,context,history})});
+      const data=await response.json();
+      if(!response.ok||!data.answer)throw new Error();
+      answer=data.answer;
+    }catch{
+      role="system";
+      answer=(navigator.onLine?"Coach AI non disponibile.\n":"Sei offline.\n")+coachLocalSummary(context,question);
+    }
+    if(state!==accountState)return;
+    state.chat.push({role,text:answer});
     saveLocal();
-    if(!box.isConnected)return;
-    box.innerHTML="";
-    box.innerHTML=state.chat.map(chatMessageHtml).join("");
-    box.scrollTop=box.scrollHeight;
-  }catch(e){
-    var loading=document.getElementById("chat-loading");if(loading)loading.remove();
-    state.chat.push({role:"system",text:"Errore di rete: "+e.message});
-    saveLocal();
-    box.innerHTML="";
-    box.innerHTML=state.chat.map(chatMessageHtml).join("");
-  }
+    refresh();
+  })().finally(()=>{coachRequest=null;});
+  return coachRequest;
 }
 
 async function saveHRV(){

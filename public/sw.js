@@ -1,8 +1,8 @@
-const CACHE = "apollofit-shell-v21";
+const CACHE = "apollofit-shell-v22";
 const FILES = ["/", "/app-config.js", "/apollo-runtime.js", "/workout-library.js", "/workout-model.mjs", "/workout-generator.mjs", "/exercise-guidance.mjs", "/nutrition-diary.js", "/nutrition.mjs", "/form-progress.js", "/form-progress.mjs", "/mobile.css", "/manifest.webmanifest", "/icon-192.png", "/icon-512.png"];
 const SUPABASE_LIBRARY = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.90.1/dist/umd/supabase.js";
 const SUPABASE_INTEGRITY = "sha384-A96WC0YlXhym5v/O6jMcQqnXprquR8locjmdIeVbVZ/tg/yqXGcljOIlxs5TUVKG";
-FILES.push("/?app=proteine","/app-entry.js","/app-shell.js","/home.js","/guided-training.js","/protein-scanner.js","/protein-tracker.js","/proteine.webmanifest");
+FILES.push("/?app=proteine","/app-entry.js","/app-shell.js","/home.js","/guided-training.js","/coach-today.js","/protein-scanner.js","/protein-tracker.js","/proteine.webmanifest");
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {

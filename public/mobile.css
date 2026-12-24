@@ -48,6 +48,22 @@
 .guided-video .guide-content a { display:inline-flex; align-items:center; min-height:44px; color:#b7e7fa; }
 .guided-player iframe { display:block; width:100%; aspect-ratio:16 / 9; min-height:200px; border:0; background:#0b1525; }
 .guided-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.coach-today h3, .coach-conversation h2 { margin:0 0 12px; }
+.coach-today summary, .coach-analysis summary { min-height:48px; padding:12px 0; cursor:pointer; font-weight:700; }
+.coach-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; margin:0 0 8px; }
+.coach-metrics > div { background:#101d31; border-radius:10px; padding:8px; }
+.coach-metrics dt, .coach-metrics small { color:var(--muted); font-size:.8rem; }
+.coach-metrics dd { margin:4px 0; font-weight:750; }
+.coach-actions, .coach-field { margin:8px 0; }
+.coach-field label { display:block; margin:8px 0 4px; }
+.coach-field textarea, .coach-field select { display:block; width:100%; min-height:48px; padding:10px; margin:0 0 8px;
+  border:1px solid var(--border); border-radius:8px; background:var(--card2); color:var(--text); font:inherit; font-size:16px; }
+.coach-field textarea { resize:vertical; }
+.coach-field .coach-share { display:flex; align-items:center; gap:8px; min-height:44px; }
+.coach-field .btn, .coach-actions .btn, .previous-load { min-height:48px; }
+.coach-conversation .chat-msg { white-space:pre-wrap; overflow-wrap:anywhere; }
+.coach-conversation .chat-box:empty { display:none; }
+.previous-load { margin:4px 0; text-align:left; }
 .exercise-alternatives select { margin:6px 0; }
 #timer.done #timer-stop { display:none; }
 

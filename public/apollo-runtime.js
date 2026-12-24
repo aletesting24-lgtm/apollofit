@@ -167,7 +167,8 @@ function renderHistory(main) {
       escapeHtml(session.title) + '</strong> · ' + escapeHtml(formatWorkoutDate(session.date)) +
       (total.counted ? ' · ' + escapeHtml(formatKg(total.kg)) : '') + '</summary>' +
       recoveryLine("Volume seduta", total.counted ? formatKg(total.kg) : "Non disponibile") +
-      recoveryLine("Serie completate", session.doneSets + "/" + session.totalSets);
+      recoveryLine("Serie completate", session.doneSets + "/" + session.totalSets)+
+      (session.postEnergy?recoveryLine("Energia a fine seduta",session.postEnergy+"/10"):"");
     if (total.missing && total.counted) html += '<p class="compact-note">Volume parziale · ' +
       total.missing + ' serie senza peso o ripetizioni.</p>';
     if (session.pending) html += '<p class="status-line warn">In attesa di sincronizzazione</p>';
@@ -303,6 +304,41 @@ function setLoadMode(key,value) {
   updateDraftVolume();
 }
 
+function setPostWorkoutEnergy(value) {
+  const workout=activeWorkout();
+  if(!workout)return;
+  const energy=Number(value);
+  if(Number.isInteger(energy)&&energy>=1&&energy<=10)state.postWorkoutEnergy[workout.key]=energy;
+  else delete state.postWorkoutEnergy[workout.key];
+  saveLocal();
+}
+
+function reusePreviousLoad(exerciseIndex,groupIndex) {
+  const exercise=activeWorkout()?.day.exercises[exerciseIndex];
+  if(!exercise||state.skipped[exercise.id])return;
+  const original=model.exerciseGroups(exercise)[groupIndex];
+  if(!original||model.groupIsTimed(original))return;
+  const group=model.performedGroup(original,state);
+  const weight=model.lastExerciseEntries(workoutSessions()).get(group.name.trim().toLowerCase())?.weight;
+  if(!weight||weight.legacy)return;
+  const inputs=state.seriesInputs[group.key]??[];
+  const mode=weight.mode==="per_hand"?"per_hand":"total";
+  if(inputs.some(set=>set?.kg?.trim())&&(state.loadModes[group.key]??"total")!==mode){
+    setStatus("Le serie già inserite usano un’altra modalità di carico.");return;
+  }
+  const next=Array.from({length:group.count},(_,i)=>i).find(i=>
+    !inputs[i]?.kg?.trim()&&!inputs[i]?.reps?.trim()&&!state.done[group.key]?.[i]);
+  if(next===undefined){setStatus("Tutte le serie hanno già dei dati.");return;}
+  markWorkoutStart();
+  state.loadModes[group.key]=mode;
+  inputs[next]={kg:String(weight.kg),reps:""};
+  state.seriesInputs[group.key]=inputs;
+  saveLocal();
+  renderMain();
+  document.getElementById("set-"+group.key+"-"+next)?.focus();
+  setStatus("Carico ripreso. Inserisci le ripetizioni dopo la serie.");
+}
+
 function updateDraftVolume() {
   const label = document.getElementById("workout-volume");
   if (!label) return;
@@ -410,6 +446,7 @@ function clearWorkout(workout, savedSession = false) {
     delete state.skipped[exercise.id];
   }
   delete state.drafts[workout.key];
+  delete state.postWorkoutEnergy[workout.key];
 }
 
 async function fineSeduta() {
@@ -436,6 +473,7 @@ async function fineSeduta() {
     started_at: state.drafts[key], workout_day: code, completed_sets: counted.filter((set) => set.completed).length,
     total_sets: counted.length, exercise_details: detail,
     template_id: template?.id || null,
+    ...(state.postWorkoutEnergy[key]?{post_energy:state.postWorkoutEnergy[key]}:{}),
     session_title: template && template.slug !== BASE_WORKOUT_SLUG ? template.name + " · " + day.title : day.title,
   };
   state.pending.push(row);

@@ -17,6 +17,7 @@ function foodValue(value) {
 function applyFoodRow(entry, hasDayNote) {
   const day=getFoodDay(entry.log_date);
   if(entry.meal_type==="diario_note")day.notes=entry.notes??"";
+  else if(entry.meal_type==="coach_checkin")day.coachCheckIn=entry.meal_detail??null;
   else if(entry.meal_type==="giornata_completa")day.complete=entry.meal_detail?.complete===true;
   else if(entry.meal_type==="peso")day.weight=entry.meal_detail?.weight??null;
   else if(entry.meal_type.startsWith("integratore:")) {
@@ -77,6 +78,9 @@ async function flushNutritionQueue() {
 function updateMealSyncLabels() {
   const date=state.currentDay||todayKey();
   const pending=nutritionPending();
+  const checkDate=todayKey(), checkStatus=document.getElementById("coach-checkin-status");
+  if(checkStatus&&state.food[checkDate]?.coachCheckIn)checkStatus.textContent=pending.meals[checkDate+":coach_checkin"]?
+    "Check-in salvato sul telefono. Sincronizzazione in attesa.":"Check-in registrato.";
   const retry=document.getElementById("nutrition-retry");
   if(retry)retry.hidden=!pending.profile&&!Object.keys(pending.meals).length;
   for(const [key] of nutritionModel.MEALS) {

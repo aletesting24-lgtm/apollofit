@@ -11,6 +11,7 @@ function renderHome(main) {
   const ready=computeReadiness(state.garminActivities||[]).score;
   const last=workoutSessions()[0];
   main.innerHTML='<header class="home-heading"><h2>Home</h2><p>'+escapeHtml(today)+'</p></header>'+
+    coachTodayHtml(date)+
     '<div class="home-grid">'+
     homeTile("training","▤","Allenamento","Apri le sedute e la Libreria")+
     homeTile("guided-training","◇",GUIDED_TRAINING_LABEL,"Mobilità, forza, reattività e verticale")+

@@ -46,9 +46,9 @@ a riposo riguarda il giorno del risveglio.
    `public` e senza build. La configurazione è nel file `wrangler.toml`.
    Il Coach è opzionale. Per abilitarlo, imposta
    `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` e `APOLLOFIT_OWNER_ID`
-   nel progetto Cloudflare, oltre al segreto `ANTHROPIC_API_KEY`. La chat invia
-   al Coach il testo della domanda che scrivi. I dati della sezione Recupero
-   restano in Supabase.
+   nel progetto Cloudflare, oltre al segreto `ANTHROPIC_API_KEY`. Quando la
+   casella **Usa check-in, Garmin e storico** è selezionata, Anthropic riceve
+   anche un riepilogo dei dati recenti e un estratto della conversazione.
 
 ## Prova dopo la pubblicazione
 
