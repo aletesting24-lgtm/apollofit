@@ -1,5 +1,6 @@
 function coachGarminSummary(date) {
   const start=model.localDay(date+"T12:00:00Z",timeZone,-28);
+  const recentStart=model.localDay(date+"T12:00:00Z",timeZone,-6);
   const rows=(state.dailyHealth||[]).filter(row=>row.log_date>=start&&row.log_date<=date)
     .sort((a,b)=>b.log_date.localeCompare(a.log_date));
   const metrics={sleepMinutes:"sleep_minutes",hrv:"overnight_hrv",restingBpm:"resting_hr"};
@@ -8,8 +9,10 @@ function coachGarminSummary(date) {
     const readings=rows.filter(row=>Number(row[column])>0);
     const latest=readings[0];
     const older=readings.slice(1,22).map(row=>Number(row[column]));
+    const recent=readings.filter(row=>row.log_date>=recentStart).map(row=>Number(row[column]));
     result[name]=latest?{date:latest.log_date,value:Number(latest[column]),baselineNights:older.length,
-      baseline:older.length>=7?Math.round(older.reduce((sum,value)=>sum+value,0)/older.length):null}:null;
+      baseline:older.length>=7?Math.round(older.reduce((sum,value)=>sum+value,0)/older.length):null,
+      recentNights:recent.length,recentAverage:recent.length>=3?Math.round(recent.reduce((sum,value)=>sum+value,0)/recent.length):null}:null;
   }
   return result;
 }
@@ -26,12 +29,19 @@ function coachContext(question="") {
     return [{exercise:exercise.name.slice(0,100), first:set(trend.first), latest:set(trend.latest), trend:trend.status}];
   }).slice(0,6);
   const since=model.localDay(date+"T12:00:00Z",timeZone,-6);
+  const monday=model.localDay(date+"T12:00:00Z",timeZone,-((new Date(date+"T12:00:00Z").getUTCDay()+6)%7));
+  const workoutDays=sessions.flatMap(item=>Number.isFinite(Date.parse(item.date))?[model.localDay(item.date,timeZone)]:[]);
+  const daysTrainedThisWeek=new Set(workoutDays.filter(day=>day>=monday&&day<=date)).size;
+  const recentEnergy=Object.entries(state.food).flatMap(([day,log])=>{
+    const energy=log?.coachCheckIn?.energy;
+    return day>=since&&day<date&&Number.isInteger(energy)&&energy>=1&&energy<=5?[{date:day,energy}]:[];
+  }).sort((a,b)=>b.date.localeCompare(a.date));
   const activities=(state.garminRows||[]).flatMap(row=>{
     const stamp=Date.parse(row.started_at);
     if(!Number.isFinite(stamp)||model.localDay(stamp,timeZone)<since||model.localDay(stamp,timeZone)>date)return [];
     return [{date:model.localDay(stamp,timeZone),type:String(row.activity_type||"").slice(0,60),minutes:Number(row.duration_seconds)>0?Math.round(Number(row.duration_seconds)/60):null}];
   }).slice(0,12);
-  return {date,garmin,checkIn:state.food[date]?.coachCheckIn??null,progress,activities,
+  return {date,garmin,checkIn:state.food[date]?.coachCheckIn??null,recentEnergy,daysTrainedThisWeek,progress,activities,
     sessions:sessions.filter(item=>Number.isFinite(Date.parse(item.date))).slice(0,6).map(item=>({date:model.localDay(item.date,timeZone),title:String(item.title||"Seduta").slice(0,100),
       completed:item.doneSets,total:item.totalSets,postEnergy:item.postEnergy}))};
 }
@@ -77,10 +87,11 @@ function coachChatHtml() {
   return '<div class="coach-actions"><button type="button" class="btn" onclick="go(\'home\')" aria-label="Indietro alla Home">‹ INDIETRO</button></div>'+
     '<section class="card-box coach-conversation"><h2>Coach</h2>'+
     '<div class="suggested-q"><button type="button" onclick="askSuggested(\'Come mi consigli di allenarmi oggi?\')">Come mi alleno oggi?</button>'+
+    '<button type="button" onclick="askSuggested(\'Come sto recuperando e cosa controllo alla prossima seduta?\')">Come sto recuperando?</button>'+
     '<button type="button" onclick="askSuggested(\'Sto progredendo nella forza?\')">Sto progredendo?</button></div>'+
     '<div class="chat-box" id="chat-box" role="log" aria-label="Conversazione con il Coach">'+state.chat.slice(-30).map(chatMessageHtml).join("")+'</div>'+
     '<form class="coach-field" onsubmit="event.preventDefault();askCoach()"><label for="chat-input">Scrivi al Coach</label>'+
-    '<textarea id="chat-input" rows="3" maxlength="2000" placeholder="Es. Come sto recuperando dal giorno B?"></textarea>'+
+    '<textarea id="chat-input" rows="3" maxlength="2000" placeholder="Es. Ho 40 minuti e gambe pesanti. Che seduta faccio oggi?"></textarea>'+
     '<label class="coach-share"><input type="checkbox" id="coach-share-data"> Usa check-in, Garmin e storico</label>'+
     '<p class="compact-note">Cloudflare Workers AI elabora la domanda. Con la casella selezionata invii anche il riepilogo dei dati e gli ultimi messaggi.</p>'+
     '<button type="submit" class="btn primary" id="coach-send">Invia al Coach</button></form></section>';
@@ -88,7 +99,7 @@ function coachChatHtml() {
 
 function coachSourceSummary(context) {
   if(!context)return [];
-  const {garmin,checkIn,progress,sessions,activities}=context;
+  const {garmin,checkIn,recentEnergy,daysTrainedThisWeek,progress,sessions,activities}=context;
   const dateLabel=date=>date.split("-").reverse().join("/");
   const rows=[];
   const sleep=garmin.sleepMinutes;
@@ -100,7 +111,9 @@ function coachSourceSummary(context) {
   rows.push(sessions.length?`Sedute ApolloFit: ${sessions.length}. Ultima: ${sessions[0].title} (${dateLabel(sessions[0].date)}).`:
     "Nessuna seduta ApolloFit disponibile.");
   rows.push(`Confronti storici di forza: ${progress.length} esercizi.`);
+  rows.push(`Giorni di allenamento ApolloFit registrati questa settimana: ${daysTrainedThisWeek}.`);
   rows.push(checkIn?"Check-in di oggi incluso.":"Check-in di oggi assente.");
+  if(recentEnergy.length)rows.push(`Valutazioni di energia dei sei giorni precedenti: ${recentEnergy.length}.`);
   return rows;
 }
 
