@@ -331,7 +331,9 @@ function renderTabs(){
 function go(id){
   if(id!=="template-session"&&!TABS.some(tab=>tab.id===id))return;
   closeNav(false);
-  state.currentTab=id;saveLocal();renderTabs();renderMain();window.scrollTo(0,0);
+  state.currentTab=id;
+  if(currentExtraBlock())state.guidedPractice.activeExtra=null;
+  saveLocal();renderTabs();renderMain();window.scrollTo(0,0);
   if(id==="guided-training"||currentExtraBlock())syncGuidedProgress();
 }
 
@@ -430,6 +432,7 @@ function exerciseGuideHtml(group,exercise){
 
 function renderMobility(day,main){
   var h='<div class="day-head"><h2>'+escapeHtml(day.title)+'</h2><div class="meta">'+escapeHtml(day.subtitle)+'</div></div>';
+  if(day===PROGRAM.mob)h+='<div class="card-box"><button type="button" class="btn" onclick="go(\'extra-aerobic\')">Apri Aerobico + Mobilità · 42 min</button></div>';
   day.exercises.forEach(function(ex,index){
     var checked=Boolean(state.checks[ex.id]);
     h+='<div class="card-box mobility-card" id="workout-ex-'+index+'" tabindex="-1"><button class="check-item '+(checked?"checked":"")+'" aria-pressed="'+checked+

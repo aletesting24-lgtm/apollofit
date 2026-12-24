@@ -33,9 +33,11 @@
 .execution-timer small { flex-basis:100%; color:var(--muted); }
 .guided-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 280px),1fr)); gap:12px; }
 .guided-preview { margin:0 0 12px; }
-.guided-preview summary { min-height:44px; padding:10px 0; cursor:pointer; }
 .guided-preview ol { margin:0; padding-left:22px; }
-.guided-preview li { margin-bottom:8px; }
+.guided-preview ol > li { padding:8px 0; border-bottom:1px solid var(--border); }
+.guided-preview li p { margin:4px 0; }
+.guided-movements { margin:6px 0 10px; padding-left:20px; }
+.guided-movements li + li { margin-top:4px; }
 .guided-grid .guided-block { display:flex; flex-direction:column; align-items:flex-start; margin:0; }
 .guided-block h3, .guided-block p { margin:0 0 10px; }
 .guided-block .guided-meta { color:var(--muted); font-size:.9rem; }

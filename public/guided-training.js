@@ -64,7 +64,8 @@ const GUIDED_TRAINING = [
       {name: "Defaticamento", minutes: 4, dose: "4 min molto facili sulla stessa macchina", seconds: 240,
         technique: "Abbassa gradualmente il ritmo prima di fermarti.", muscles: "Gambe e glutei.",
         breathing: "Lascia che il respiro torni tranquillo.", tip: "Prenditi il tempo per una transizione calma alla mobilità."},
-      {name: "Mobilità di caviglie, anche e torace", minutes: 8, dose: "2 giri · Caviglia al muro 6 per lato · Rotazioni delle anche da seduto 5 per lato · Rotazione toracica sul fianco 5 per lato",
+      {name: "Mobilità di caviglie, anche e torace", minutes: 8, dose: "2 giri",
+        movements: ["Caviglia al muro · 6 ripetizioni per lato", "Rotazioni delle anche da seduto · 5 ripetizioni per lato", "Rotazione toracica sul fianco · 5 ripetizioni per lato"],
         recovery: "15–20 s tra esercizi e 30 s tra i giri", seconds: 480,
         technique: "Tieni il tallone a terra alla parete. Da seduto ruota le anche con le ginocchia piegate. Sul fianco, apri il braccio superiore con le ginocchia sovrapposte.",
         muscles: "Polpacci, rotatori dell’anca e muscoli del torace.", breathing: "Espira mentre aumenti leggermente l’ampiezza.", tip: "Muoviti lentamente e resta in un’ampiezza comoda."},
@@ -343,7 +344,7 @@ function renderGuidedTraining(main,extra=currentExtraBlock()) {
     (phase>=0?'Fase '+(phase+1)+' di '+HANDSTAND_PHASES.length+' · ':'')+block.equipment+'</p></header>'+status+
     (block.video?guidedVideoHtml(block.video):'')+
     '<article class="card-box guided-block guided-step"><p class="guided-meta">Esercizio '+(index+1)+' di '+block.exercises.length+'</p>'+
-    '<h3>'+exercise.name+'</h3><p>'+exercise.dose+'</p>'+
+    '<h3>'+exercise.name+'</h3><p>'+exercise.dose+'</p>'+guidedMovementsHtml(exercise)+
     (exercise.minutes?'<p class="guided-meta">'+exercise.minutes+' min'+(exercise.recovery?' · Recupero '+exercise.recovery:'')+'</p>':'')+
     '<dl class="guide-content">'+
     guidance.map(([label,content])=>'<dt>'+label+'</dt><dd>'+content+'</dd>').join('')+'</dl>'+
@@ -356,6 +357,10 @@ function renderGuidedTraining(main,extra=currentExtraBlock()) {
     (isLast?(block.checkpoint?'Criterio raggiunto':'Completa blocco'):'Fine esercizio · Successivo')+'</button></div></article>';
 }
 
+function guidedMovementsHtml(exercise) {
+  return exercise.movements?'<ul class="guided-movements">'+exercise.movements.map(movement=>'<li>'+escapeHtml(movement)+'</li>').join('')+'</ul>':'';
+}
+
 function guidedBlockHtml(block,phase=-1) {
   const progress=state.guidedPractice.progress[block.id];
   const step=progress?.exercise_index??0;
@@ -363,13 +368,13 @@ function guidedBlockHtml(block,phase=-1) {
   const locked=previous&&!state.guidedPractice.progress[previous.id]?.completed;
   return '<article class="card-box guided-block">'+(block.extra?'':'<h3>'+(phase>=0?(phase+1)+'. ':'')+block.title+'</h3>')+'<p>'+block.goal+'</p>'+
     '<p class="guided-meta">'+(block.extra?block.extra+' · ':'')+block.duration+' · '+block.equipment+'</p>'+
-    (block.extra?'<details class="guided-preview"><summary>Vedi serie e recuperi</summary><ol>'+block.exercises.map(exercise=>
-      '<li><strong>'+exercise.name+' · '+exercise.minutes+' min</strong><br>'+exercise.dose+
-      (exercise.recovery?'<br>Recupero '+exercise.recovery:'')+'</li>').join('')+'</ol></details>':'')+
+    (block.extra?'<section class="guided-preview" aria-labelledby="guided-preview-title"><h3 id="guided-preview-title">Esercizi e recuperi</h3>'+
+      '<ol>'+block.exercises.map(exercise=>'<li><strong>'+exercise.name+' · '+exercise.minutes+' min</strong><p>'+exercise.dose+'</p>'+
+      guidedMovementsHtml(exercise)+(exercise.recovery?'<p class="guided-meta">Recupero '+exercise.recovery+'</p>':'')+'</li>').join('')+'</ol></section>':'')+
     (progress?.completed?'<p class="guided-meta">'+(phase>=0?'✓ Già completata':'✓ Già completato')+'</p>':'')+
     (locked?'<p class="guided-meta">Disponibile dopo la fase '+phase+'.</p>':
       '<button type="button" class="btn primary" onclick="openGuidedBlock(\''+block.id+'\')">'+
-      (progress&&step<block.exercises.length?'Riprendi da '+(step+1):step===block.exercises.length?(phase>=0?'Ripeti fase':block.extra?'Ripeti scheda':'Ripeti blocco'):(phase>=0?'Apri fase':block.extra?'Apri scheda':'Apri blocco'))+
+      (progress&&step<block.exercises.length?'Riprendi da '+(step+1):step===block.exercises.length?(phase>=0?'Ripeti fase':block.extra?'Ripeti scheda':'Ripeti blocco'):(phase>=0?'Apri fase':block.extra?'Inizia allenamento':'Apri blocco'))+
       '<span class="guided-sr"> '+block.title+'</span></button>')+'</article>';
 }
 
