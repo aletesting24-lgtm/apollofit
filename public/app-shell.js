@@ -572,7 +572,11 @@ function generateAdvice(){
 }
 function chatMessageHtml(message) {
   const role=message.role==="coach"?"coach":message.role==="user"?"user":"system";
-  return '<div class="chat-msg '+role+'">'+escapeHtml(message.text)+'</div>';
+  const source=message.source==="workers-ai"?"Risposta AI · Cloudflare":message.source==="local"?"Riepilogo automatico sul telefono":"";
+  const rows=Array.isArray(message.dataSources)?message.dataSources:[];
+  return '<div class="chat-msg '+role+'">'+(source?'<strong class="coach-answer-source">'+source+'</strong>':'')+escapeHtml(message.text)+
+    (source?'<details class="coach-data-sources"><summary>'+(message.source==="workers-ai"?'Dati allegati alla domanda':'Dati disponibili per il riepilogo')+'</summary>'+
+      (rows.length?'<ul>'+rows.map(item=>'<li>'+escapeHtml(item)+'</li>').join('')+'</ul>':'<p>Nessun dato Garmin o storico allegato.</p>')+'</details>':'')+'</div>';
 }
 
 function renderCoach(main){
@@ -652,7 +656,7 @@ async function askCoach(){
   saveLocal();
   refresh(true);
   coachRequest=(async()=>{
-    let answer,role="coach",limitReached=false;
+    let answer,role="coach",limitReached=false,source,dataSources=[];
     try{
       if(!navigator.onLine)throw new Error();
       const session=(await sb.auth.getSession()).data.session;
@@ -663,12 +667,18 @@ async function askCoach(){
       const data=await response.json();
       if(!response.ok||!data.answer)throw new Error();
       answer=data.answer;
+      if(data.source==="workers-ai"){
+        source="workers-ai";
+        if(data.contextIncluded)dataSources=coachSourceSummary(context);
+      }
     }catch{
       role="system";
+      source="local";
+      dataSources=coachSourceSummary(context);
       answer=(limitReached?"Limite gratuito del Coach raggiunto. Riprova più tardi.\n":navigator.onLine?"Coach AI non disponibile.\n":"Sei offline.\n")+coachLocalSummary(context,question);
     }
     if(state!==accountState)return;
-    state.chat.push({role,text:answer});
+    state.chat.push({role,text:answer,source,dataSources});
     saveLocal();
     refresh();
   })().finally(()=>{coachRequest=null;});

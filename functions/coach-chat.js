@@ -32,7 +32,8 @@ export async function onRequestPost({ request, env }) {
       "Per l’HRV e il battito a riposo usa le tendenze personali e il check-in. Una singola notte non giustifica da sola un cambio di carico. La media del riepilogo non è la fascia ufficiale Garmin.",
       "Per i progressi confronta solo lo stesso esercizio e cita carico e ripetizioni. I dati sono le migliori serie registrate nelle rispettive settimane, non test di forza massima.",
       "Energia a fine seduta: 1 significa stanco, 10 fortissimo. Non trattarla come sforzo percepito. Energia del check-in: 1 poca energia, 5 molta energia.",
-      "Se ti chiede cosa fare oggi, valuta una seduta Snowboard A/B/C, Aerobico + Mobilità, Forza + Controllo oppure riposo. Spiega la scelta in base alla sequenza delle sedute, alle sensazioni e al recupero.",
+      "Se ti chiede cosa fare oggi, valuta una seduta Snowboard A/B/C, Aerobico + Mobilità, Forza + Controllo oppure riposo. Indica una scelta principale e motiva con i dati concreti disponibili, citandone le date.",
+      "Garmin e ApolloFit possono riportare la stessa attività. Non sommare automaticamente i loro conteggi. Considera le sensazioni e la sequenza recente delle sedute.",
       "Rispetta il limite di tre sedute a settimana, 45 minuti a seduta e i blocchi Extra facoltativi. Se mancano elementi per consigliare un giorno preciso, chiedi una sola informazione. Evita diagnosi e prescrizioni mediche.",
     ].join(" ");
     const result = await env.COACH_AI.run("@cf/google/gemma-4-26b-a4b-it", {
@@ -47,7 +48,7 @@ export async function onRequestPost({ request, env }) {
     });
     const text = result.choices?.[0]?.message?.content ?? result.response;
     const answer = typeof text === "string" ? text.trim() : "";
-    return answer ? reply({ answer }) : reply({ error: "Il Coach ha restituito una risposta vuota." }, 502);
+    return answer ? reply({ answer, source: "workers-ai", contextIncluded: Boolean(snapshot) }) : reply({ error: "Il Coach ha restituito una risposta vuota." }, 502);
   } catch (error) {
     if (error?.status === 429 || /quota|daily limit|rate limit/i.test(String(error?.message))) {
       return reply({ error: "Limite gratuito del Coach raggiunto. Riprova più tardi." }, 429);
