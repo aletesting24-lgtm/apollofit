@@ -84,7 +84,8 @@ var TABS = [
     {id:"cool",label:"Cool down"},{id:"mob",label:"Mobilità"},{id:"library",label:"Libreria"},{id:"cronologia",label:"Cronologia"},{id:"forma",label:"Forma"},
     {id:"recupero",label:"Recupero"},{id:"coach",label:"Coach"},{id:"data",label:"Dati"},{id:"food",label:"Alimentazione"},
     {id:"home",label:"Home"},{id:"training",label:"Allenamento"},{id:"diary",label:"Diario del giorno"},{id:"protein",label:"Proteine"},
-    {id:"guided-training",label:GUIDED_TRAINING_LABEL}
+    {id:"guided-training",label:GUIDED_TRAINING_LABEL},
+    ...GUIDED_EXTRA_BLOCKS.map(block=>({id:block.id,label:block.title}))
 ];
 
 var model, generatorModel, nutritionModel, formProgressModel, localKey, flushing, syncingGarmin;
@@ -331,14 +332,14 @@ function go(id){
   if(id!=="template-session"&&!TABS.some(tab=>tab.id===id))return;
   closeNav(false);
   state.currentTab=id;saveLocal();renderTabs();renderMain();window.scrollTo(0,0);
-  if(id==="guided-training")syncGuidedProgress();
+  if(id==="guided-training"||currentExtraBlock())syncGuidedProgress();
 }
 
 function renderMain(){
   if(window.stopBarcodeCamera)stopBarcodeCamera();
   var workout=activeWorkout(),day=workout?.day,main=document.getElementById("main");
   if(state.currentTab==="home"){renderHome(main);return}
-  if(state.currentTab==="guided-training"){renderGuidedTraining(main);return}
+  if(state.currentTab==="guided-training"||currentExtraBlock()){renderGuidedTraining(main);return}
   if(state.currentTab==="training"){renderTrainingOverview(main);return}
   if(state.currentTab==="diary"){renderDayDiary(main);return}
   if(state.currentTab==="protein"){renderProteinTracker(main);return}
@@ -775,7 +776,7 @@ window.addEventListener("offline",()=>{if(currentUser)setStatus("Offline")});
 document.addEventListener("visibilitychange",()=>{
   if(document.visibilityState!=="visible")return;
   if(timerInterval)updateTimer();
-  if(["data","recupero","cronologia","forma","food","guided-training"].includes(state.currentTab)||state.pending.length||
+  if(["data","recupero","cronologia","forma","food","guided-training"].includes(state.currentTab)||currentExtraBlock()||state.pending.length||
     Object.keys(state.guidedPractice.pending).length||
     state.nutritionPending?.profile||Object.keys(state.nutritionPending?.meals||{}).length)refreshAppData();
 });

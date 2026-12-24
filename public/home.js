@@ -14,6 +14,7 @@ function renderHome(main) {
     '<div class="home-grid">'+
     homeTile("training","▤","Allenamento","Apri le sedute e la Libreria")+
     homeTile("guided-training","◇",GUIDED_TRAINING_LABEL,"Mobilità, forza, reattività e verticale")+
+    GUIDED_EXTRA_BLOCKS.map((block,index)=>homeTile(block.id,index===0?"∿":"◆",block.title,block.extra+" · "+block.duration)).join("")+
     homeTile("forma","↗","Consulta la tua forma",ready===null?"Peso, forza e recupero":"Recupero stimato "+ready+" / 100")+
     homeTile("diary","◷","Diario del giorno","Oggi: sedute, pasti e note")+
     homeTile("food","◉","Alimentazione",meals.kcal===null&&meals.protein===null?"Registra un pasto":

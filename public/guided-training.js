@@ -196,6 +196,11 @@ const GUIDED_TRAINING = [
 ];
 
 const HANDSTAND_PHASES = GUIDED_TRAINING.filter(block=>block.checkpoint);
+const GUIDED_EXTRA_BLOCKS = GUIDED_TRAINING.filter(block=>block.extra);
+
+function currentExtraBlock() {
+  return GUIDED_EXTRA_BLOCKS.find(block=>block.id===state.currentTab);
+}
 
 let syncingGuidedProgress;
 let guidedSyncMessage = "";
@@ -276,7 +281,8 @@ function syncGuidedProgress() {
     saveLocal();
     success=!writeFailed;
     guidedSyncMessage=success?"Progressi sincronizzati.":"Progressi salvati qui. La sincronizzazione verrà riprovata.";
-    if(state.currentTab==="guided-training"&&!practice.active){
+    const extra=currentExtraBlock();
+    if((state.currentTab==="guided-training"&&!practice.active)||(extra&&practice.activeExtra!==extra.id)){
       const main=document.getElementById("main");
       if(main&&!main.contains(document.activeElement))renderGuidedTraining(main);
     }
@@ -291,10 +297,14 @@ function syncGuidedProgress() {
   return syncingGuidedProgress;
 }
 
-function renderGuidedTraining(main) {
+function renderGuidedTraining(main,extra=currentExtraBlock()) {
   const practice=state.guidedPractice;
-  const block=GUIDED_TRAINING.find(item=>item.id===practice.active);
+  const block=extra?(practice.activeExtra===extra.id?extra:null):GUIDED_TRAINING.find(item=>!item.extra&&item.id===practice.active);
   const status='<p id="guided-sync-status" class="guided-meta" role="status">'+escapeHtml(guidedProgressStatus())+'</p>';
+  if(extra&&!block){
+    main.innerHTML='<header class="home-heading"><h2>'+extra.title+'</h2></header>'+status+guidedBlockHtml(extra);
+    return;
+  }
   if(!block&&practice.handstandPath){
     main.innerHTML='<button type="button" class="btn" onclick="openHandstandPath(false)">‹ Tutti i blocchi</button>'+
       '<header class="home-heading guided-heading"><h2>Verticale e controllo del corpo</h2><p>Inizia dalle basi. Ripeti la fase finché raggiungi il criterio indicato.</p></header>'+status+
@@ -307,9 +317,7 @@ function renderGuidedTraining(main) {
       '<article class="card-box guided-block"><h3>Verticale e controllo del corpo</h3>'+
       '<p>Dai primi appoggi sulle mani alla verticale libera.</p><p class="guided-meta">'+
       HANDSTAND_PHASES.filter(phase=>practice.progress[phase.id]?.completed).length+' di '+HANDSTAND_PHASES.length+' fasi completate</p>'+
-      '<button type="button" class="btn primary" onclick="openHandstandPath(true)">Apri percorso verticale</button></article></div>'+
-      '<section class="guided-section" aria-labelledby="skills-extra-title"><h2 id="skills-extra-title" tabindex="-1">Extra</h2>'+
-      '<div class="guided-grid">'+GUIDED_TRAINING.filter(item=>item.extra).map(item=>guidedBlockHtml(item)).join('')+'</div></section>';
+      '<button type="button" class="btn primary" onclick="openHandstandPath(true)">Apri percorso verticale</button></article></div>';
     return;
   }
 
@@ -317,7 +325,7 @@ function renderGuidedTraining(main) {
   const exercise=block.exercises[index];
   const phase=HANDSTAND_PHASES.indexOf(block);
   const back=phase>=0?'<button type="button" class="btn" onclick="openHandstandPath(true)">‹ Fasi della verticale</button>':
-    (block.extra?'<button type="button" class="btn" onclick="openGuidedBlock(null, true)">‹ Torna a Extra</button>':
+    (extra?'<button type="button" class="btn" onclick="openGuidedBlock()">‹ Riepilogo scheda</button>':
       '<button type="button" class="btn" onclick="openGuidedBlock()">‹ Tutti i blocchi</button>');
   if(!exercise){
     const next=phase>=0?HANDSTAND_PHASES[phase+1]:null;
@@ -353,7 +361,7 @@ function guidedBlockHtml(block,phase=-1) {
   const step=progress?.exercise_index??0;
   const previous=HANDSTAND_PHASES[phase-1];
   const locked=previous&&!state.guidedPractice.progress[previous.id]?.completed;
-  return '<article class="card-box guided-block"><h3>'+(phase>=0?(phase+1)+'. ':'')+block.title+'</h3><p>'+block.goal+'</p>'+
+  return '<article class="card-box guided-block">'+(block.extra?'':'<h3>'+(phase>=0?(phase+1)+'. ':'')+block.title+'</h3>')+'<p>'+block.goal+'</p>'+
     '<p class="guided-meta">'+(block.extra?block.extra+' · ':'')+block.duration+' · '+block.equipment+'</p>'+
     (block.extra?'<details class="guided-preview"><summary>Vedi serie e recuperi</summary><ol>'+block.exercises.map(exercise=>
       '<li><strong>'+exercise.name+' · '+exercise.minutes+' min</strong><br>'+exercise.dose+
@@ -361,7 +369,7 @@ function guidedBlockHtml(block,phase=-1) {
     (progress?.completed?'<p class="guided-meta">'+(phase>=0?'✓ Già completata':'✓ Già completato')+'</p>':'')+
     (locked?'<p class="guided-meta">Disponibile dopo la fase '+phase+'.</p>':
       '<button type="button" class="btn primary" onclick="openGuidedBlock(\''+block.id+'\')">'+
-      (progress&&step<block.exercises.length?'Riprendi da '+(step+1):step===block.exercises.length?(phase>=0?'Ripeti fase':'Ripeti blocco'):(phase>=0?'Apri fase':'Apri blocco'))+
+      (progress&&step<block.exercises.length?'Riprendi da '+(step+1):step===block.exercises.length?(phase>=0?'Ripeti fase':block.extra?'Ripeti scheda':'Ripeti blocco'):(phase>=0?'Apri fase':block.extra?'Apri scheda':'Apri blocco'))+
       '<span class="guided-sr"> '+block.title+'</span></button>')+'</article>';
 }
 
@@ -386,15 +394,17 @@ function loadGuidedVideo(details) {
   player.append(iframe);
 }
 
-function openGuidedBlock(id=null,returnToExtra=false) {
+function openGuidedBlock(id=null) {
   const practice=state.guidedPractice;
   const block=GUIDED_TRAINING.find(item=>item.id===id);
+  const extra=currentExtraBlock();
+  if(block&&(extra?block.id!==extra.id:!!block.extra))return;
   const previous=HANDSTAND_PHASES[HANDSTAND_PHASES.indexOf(block)-1];
   if(previous&&!practice.progress[previous.id]?.completed)return;
   if(block&&practice.progress[id]?.exercise_index===block.exercises.length)recordGuidedProgress(block,0);
-  practice.active=block?.id??null;
+  if(extra)practice.activeExtra=block?.id??null;
+  else practice.active=block?.id??null;
   showGuidedStep();
-  if(returnToExtra)jumpToExercise("skills-extra-title");
 }
 
 function openHandstandPath(visible) {
@@ -416,7 +426,8 @@ function repeatHandstandPhase() {
 
 function advanceGuidedExercise(index,change) {
   const practice=state.guidedPractice;
-  const block=GUIDED_TRAINING.find(item=>item.id===practice.active);
+  const extra=currentExtraBlock();
+  const block=extra?(practice.activeExtra===extra.id?extra:null):GUIDED_TRAINING.find(item=>item.id===practice.active);
   if(!block)return;
   recordGuidedProgress(block,Math.max(0,Math.min(block.exercises.length,index+change)));
   showGuidedStep();
