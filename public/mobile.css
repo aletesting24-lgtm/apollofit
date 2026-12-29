@@ -15,6 +15,9 @@
 .guide-content { margin: 0; padding: 0 14px 14px; }
 .guide-content dt { color: #b7e7fa; font-weight: 700; margin-top: 9px; }
 .guide-content dd { margin: 3px 0 0; color: var(--text); overflow-wrap: anywhere; }
+.exercise-video-link { padding: 0 14px 12px; }
+.exercise-video-link a { display: inline-flex; gap: 7px; align-items: center; min-height: 44px; color: #b7e7fa; }
+.exercise-video-link small { display: block; color: var(--muted); line-height: 1.4; }
 .guide-editor > .field { margin: 8px 14px 12px; }
 #app-screen button:focus-visible, #app-screen summary:focus-visible,
 #app-screen input:focus-visible, #app-screen select:focus-visible, #app-screen textarea:focus-visible {

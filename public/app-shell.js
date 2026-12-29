@@ -377,7 +377,8 @@ function renderWorkout(workout,main){
       h+='<div class="workout-group">'+(groups.length>1?'<p>'+escapeHtml(group.name)+' · '+escapeHtml(group.prescription)+'</p>':'')+
         latestExerciseHtml(last)+(!timed&&last?.weight&&!last.weight.legacy?
           '<button type="button" class="btn previous-load" onclick="reusePreviousLoad('+index+','+groupIndex+')">Usa ultimo carico nella prossima serie vuota</button>':'')+
-        exerciseGuideHtml(group,group.originalName?{}:ex)+
+        exerciseGuideHtml(group,group.originalName?{}:ex,
+          ["A","B","C"].includes(state.currentTab)&&!group.originalName?snowboardVideos[group.key]:null)+
         exerciseAlternativesHtml(groups[groupIndex],group,index,groupIndex)+(timed?executionTimerHtml(group.prescription,group.key):"");
       if(!timed){
         h+='<label class="compact-note" for="mode-'+group.key+'">Carico indicato</label><br><select id="mode-'+group.key+'" onchange="setLoadMode(\''+group.key+'\',this.value)">'+
@@ -420,14 +421,45 @@ function renderWorkout(workout,main){
   updateDraftVolume();
 }
 
-function exerciseGuideHtml(group,exercise){
+const snowboardVideos = {
+  a1: ["HGKIFTL-TbE"],
+  a2: ["lNJ3DyibYZQ"],
+  a3: ["SKIyPKovnWg"],
+  "a3-2": ["xe19t2_6yis"],
+  a4: ["4I6txKzGkzk"],
+  a5: ["4hTUCDUQaNA"],
+  "a5-2": ["atUz_RyJgrg"],
+  a6: ["2Uw8oDIF2AY"],
+  b1: ["o9BC7lgN1bo"],
+  b2: ["_U9KjljQyd0"],
+  b3: ["-vPgHzuRI7I"],
+  "b3-2": ["DhxkHHRez7w"],
+  b4: ["-IpkZv8tZYM"],
+  b5: ["4hTUCDUQaNA"],
+  "b5-2": ["QmZ9jnirzd0"],
+  b6: ["oEDcmqsE65E"],
+  c1: ["FOcwoYX3baU"],
+  c2: ["Gp9WtBikJRA"],
+  c3: ["Zp7RG4jFScw"],
+  c4: ["0fE9xhq_4gk","Nel video la tenuta è dimostrata con un solo kettlebell. Per la tua variante segui la scheda."],
+  "c4-2": ["IphGZ8OlfYg"],
+  c5: ["SKIyPKovnWg"],
+  "c5-2": ["ri_xqwAsIqo"],
+  c6: ["YRRnnZsRs9U"],
+};
+
+function exerciseGuideHtml(group,exercise,video){
   var guide=model.exerciseGuidance(group.name,group.guidance,{
     technique:exercise.posture,muscles:exercise.muscles,breathing:exercise.breathe,advice:exercise.note,
   });
   var rows=[["Tecnica",guide.technique],["Muscoli",guide.muscles.join(", ")],
     ["Respirazione",guide.breathing],["Consiglio",guide.advice]];
   return '<details class="exercise-guide"><summary>Guida esercizio</summary><dl class="guide-content">'+
-    rows.map(([label,value])=>'<dt>'+label+'</dt><dd>'+escapeHtml(value||"Da aggiungere nella Libreria")+'</dd>').join("")+'</dl></details>';
+    rows.map(([label,value])=>'<dt>'+label+'</dt><dd>'+escapeHtml(value||"Da aggiungere nella Libreria")+'</dd>').join("")+'</dl>'+
+    (video?'<div class="exercise-video-link"><a href="https://www.youtube.com/watch?v='+video[0]+
+      '" target="_blank" rel="noopener noreferrer" aria-label="Video YouTube: '+escapeHtml(group.name)+'">'+
+      'Guarda su YouTube <span aria-hidden="true">↗</span></a>'+
+      (video[1]?'<small>'+escapeHtml(video[1])+'</small>':'')+'</div>':'')+'</details>';
 }
 
 function renderMobility(day,main){
