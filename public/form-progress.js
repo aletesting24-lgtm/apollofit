@@ -21,22 +21,23 @@ function formProgressHtml() {
     (todayMeals.kcal===null&&todayMeals.protein===null?"In attesa dei valori dei pasti.":foodNumber(todayMeals.kcal," kcal")+
     ' · '+foodNumber(todayMeals.protein," g di proteine"))+'</p>'+
     '<div id="forma-summary">'+formSummaryHtml(progress,selected)+'</div>'+
-    '<h3>Andamento su 8 settimane</h3>'+
+    '<details class="form-progress-entry"><summary>Grafico su 8 settimane</summary>'+
     '<label for="forma-metric">Mostra nel grafico</label><select id="forma-metric" onchange="selectFormMetric(this.value)">'+
     Object.entries(formChartMetrics).map(([key,label])=>'<option value="'+key+'"'+(key===metric?' selected':'')+'>'+label+'</option>').join("")+
-    '</select><div id="forma-chart">'+formChartHtml(progress,selected,metric)+'</div>'+
+    '</select><div id="forma-chart">'+formChartHtml(progress,selected,metric)+'</div></details>'+
+    '<details class="form-progress-entry"><summary>Confronto tra le ultime due settimane</summary>'+
     '<table class="form-compare"><caption>Confronto degli ultimi 7 giorni con i 7 precedenti</caption><thead><tr>'+
     '<th scope="col">Media</th><th scope="col">'+dateLabels[1]+'</th><th scope="col">'+dateLabels[0]+'</th></tr></thead><tbody>'+
     [["Peso","weight"," kg"],["Calorie","calories"," kcal"],["Proteine","protein"," g"]].map(([label,key,unit])=>
       '<tr><th scope="row">'+label+'</th><td>'+cell(prior.metric[key],unit)+'</td><td>'+cell(recent.metric[key],unit)+'</td></tr>').join("")+
-    '</tbody></table><p class="compact-note">Le medie usano i giorni con dati. Il diario può includere giornate parziali.</p>'+
-    '<h3>Carico e ripetizioni</h3>'+
+    '</tbody></table><p class="compact-note">Le medie usano i giorni con dati. Il diario può includere giornate parziali.</p></details>'+
+    '<details class="form-progress-entry"><summary>Carico e ripetizioni per esercizio</summary>'+
     (selected?'<label for="forma-exercise">Esercizio</label><select id="forma-exercise" onchange="selectFormExercise(this.value)">'+
       progress.exercises.map(exercise=>'<option value="'+foodValue(exercise.key)+'"'+(selected.key===exercise.key?' selected':'')+'>'+
         escapeHtml(exercise.name)+'</option>').join("")+'</select>'+
       '<div id="forma-exercise-result">'+formExerciseHtml(selected,dateLabels)+'</div>'+
       '<p class="compact-note">Per ogni settimana vedi la serie completata col carico totale più alto. A parità di carico contano più ripetizioni.</p>':
-      '<p class="compact-note">Qui vedrai le serie salvate con kg e ripetizioni in Cronologia.</p>')+
+      '<p class="compact-note">Qui vedrai le serie salvate con kg e ripetizioni in Cronologia.</p>')+'</details>'+
     '<details class="form-progress-entry"><summary>Registra peso</summary>'+
     '<form onsubmit="saveFormWeight(event)"><div class="nutrition-grid">'+
     '<label>Data<input name="date" type="date" value="'+today+'" max="'+today+'" required></label>'+

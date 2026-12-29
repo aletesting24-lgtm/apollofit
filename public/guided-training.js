@@ -333,13 +333,15 @@ function renderGuidedTraining(main,extra=currentExtraBlock()) {
     main.innerHTML=back+'<header class="home-heading guided-heading"><h2>'+(phase>=0?'Fase completata':'Blocco completato')+'</h2><p>'+block.title+'</p></header>'+status+
       '<div class="guided-actions"><button type="button" class="btn" onclick="openGuidedBlock(\''+block.id+'\')">'+
       (phase>=0?'Ripeti fase':'Ripeti blocco')+'</button>'+
-      (next?'<button type="button" class="btn primary" onclick="openGuidedBlock(\''+next.id+'\')">Apri fase successiva</button>':'')+'</div>';
+      (next?'<button type="button" class="btn primary" onclick="openGuidedBlock(\''+next.id+'\')">Apri fase successiva</button>':'')+
+      (extra?'<button type="button" class="btn" onclick="go(\'cronologia\')">Apri Cronologia</button>':'')+'</div>';
     return;
   }
 
   const guidance=[["Tecnica",exercise.technique],["Muscoli",exercise.muscles],["Respirazione",exercise.breathing],["Consigli",exercise.tip]];
   const key='guided-'+block.id+'-'+index;
   const isLast=index+1===block.exercises.length;
+  const finishExtra=extra&&isLast;
   main.innerHTML=back+'<header class="home-heading guided-heading"><h2>'+block.title+'</h2><p>'+
     (phase>=0?'Fase '+(phase+1)+' di '+HANDSTAND_PHASES.length+' · ':'')+block.equipment+'</p></header>'+status+
     (block.video?guidedVideoHtml(block.video):'')+
@@ -353,8 +355,9 @@ function renderGuidedTraining(main,extra=currentExtraBlock()) {
     (isLast&&block.checkpoint?'<p class="guided-checkpoint"><strong>Quando passare oltre</strong><br>'+block.checkpoint+'</p>':'')+
     '<div class="guided-actions">'+(index>0?'<button type="button" class="btn" onclick="advanceGuidedExercise('+index+',-1)">Indietro</button>':'')+
     (isLast&&block.checkpoint?'<button type="button" class="btn" onclick="repeatHandstandPhase()">Ripeti questa fase</button>':'')+
-    '<button type="button" class="btn primary" onclick="advanceGuidedExercise('+index+',1)">'+
-    (isLast?(block.checkpoint?'Criterio raggiunto':'Completa blocco'):'Fine esercizio · Successivo')+'</button></div></article>';
+    (finishExtra?'':'<button type="button" class="btn primary" onclick="advanceGuidedExercise('+index+',1)">'+
+      (isLast?(block.checkpoint?'Criterio raggiunto':'Completa blocco'):'Fine esercizio · Successivo')+'</button>')+
+    '</div>'+(finishExtra?extraFinishHtml(extra):'')+'</article>';
 }
 
 function guidedMovementsHtml(exercise) {
@@ -406,8 +409,14 @@ function openGuidedBlock(id=null) {
   if(block&&(extra?block.id!==extra.id:!!block.extra))return;
   const previous=HANDSTAND_PHASES[HANDSTAND_PHASES.indexOf(block)-1];
   if(previous&&!practice.progress[previous.id]?.completed)return;
-  if(block&&practice.progress[id]?.exercise_index===block.exercises.length)recordGuidedProgress(block,0);
-  if(extra)practice.activeExtra=block?.id??null;
+  if(block&&practice.progress[id]?.exercise_index===block.exercises.length){
+    recordGuidedProgress(block,0);
+    if(block.extra&&practice.extraStarts)delete practice.extraStarts[id];
+  }
+  if(extra){
+    practice.activeExtra=block?.id??null;
+    if(block)(practice.extraStarts??={})[block.id]??=new Date().toISOString();
+  }
   else practice.active=block?.id??null;
   showGuidedStep();
 }
@@ -433,7 +442,7 @@ function advanceGuidedExercise(index,change) {
   const practice=state.guidedPractice;
   const extra=currentExtraBlock();
   const block=extra?(practice.activeExtra===extra.id?extra:null):GUIDED_TRAINING.find(item=>item.id===practice.active);
-  if(!block)return;
+  if(!block||(extra&&index+change>=block.exercises.length))return;
   recordGuidedProgress(block,Math.max(0,Math.min(block.exercises.length,index+change)));
   showGuidedStep();
 }
@@ -446,4 +455,55 @@ function showGuidedStep() {
   heading?.focus({preventScroll:true});
   window.scrollTo(0,0);
   if(Object.keys(state.guidedPractice.pending).length)syncGuidedProgress();
+}
+
+function extraFinishHtml(block) {
+  const started=Date.parse(state.guidedPractice.extraStarts?.[block.id]);
+  const minutes=Math.round((Date.now()-started)/60000);
+  const suggested=minutes>=1&&minutes<=90?minutes:"";
+  return '<form class="extra-finish" onsubmit="saveExtraWorkout(event)">'+
+    '<label>Durata effettiva (min)<input type="number" name="minutes" min="1" max="300" step="1" inputmode="numeric" value="'+suggested+'" required></label>'+
+    '<label>Energia a fine seduta<select name="energy"><option value="">Facoltativa · da 1 a 10</option>'+
+    Array.from({length:10},(_,i)=>'<option value="'+(i+1)+'">'+(i===0?"1 · Molto stanco":i===9?"10 · In piena forma":i+1)+'</option>').join("")+
+    '</select></label><button type="submit" class="btn primary">Completa e salva seduta</button><p id="extra-save-status" role="status"></p></form>';
+}
+
+function saveExtraWorkout(event) {
+  event.preventDefault();
+  const block=currentExtraBlock(), practice=state.guidedPractice;
+  if(!currentUser||!block||practice.activeExtra!==block.id||
+    practice.progress[block.id]?.exercise_index!==block.exercises.length-1)return;
+  const form=new FormData(event.currentTarget);
+  const minutes=Number(form.get("minutes")), energy=Number(form.get("energy"));
+  if(!Number.isInteger(minutes)||minutes<1||minutes>300||
+    !Number.isInteger(energy)||energy<0||energy>10)return;
+
+  const end=Date.now(), startedAt=practice.extraStarts?.[block.id];
+  const elapsed=(end-Date.parse(startedAt))/60000;
+  const row={
+    client_session_id:crypto.randomUUID(),user_id:currentUser.id,session_date:new Date(end).toISOString(),
+    started_at:Math.abs(elapsed-minutes)<=15&&elapsed>0?startedAt:null,
+    workout_day:block.id,session_title:block.title,duration_minutes:minutes,post_energy:energy||null,
+    completed_sets:block.exercises.length,total_sets:block.exercises.length,exercise_details:[],
+  };
+  const oldProgress=practice.progress[block.id], oldPending=practice.pending[block.id];
+  state.pending.push(row);
+  recordGuidedProgress(block,block.exercises.length);
+  if(!saveLocal()){
+    state.pending.pop();
+    practice.progress[block.id]=oldProgress;
+    if(oldPending)practice.pending[block.id]=oldPending;else delete practice.pending[block.id];
+    document.getElementById("extra-save-status").textContent="Impossibile salvare sul telefono. Riprova mantenendo aperta la seduta.";
+    return;
+  }
+  if(practice.extraStarts)delete practice.extraStarts[block.id];
+  showGuidedStep();
+  setStatus("Seduta Extra registrata. Sincronizzazione in attesa.");
+  const account=currentUser.id;
+  flushWorkoutQueue().then(()=>{
+    if(currentUser?.id===account&&!state.pending.some(item=>item.client_session_id===row.client_session_id)){
+      setStatus("Seduta Extra sincronizzata.");
+      if(state.currentTab==="cronologia")renderMain();
+    }
+  });
 }

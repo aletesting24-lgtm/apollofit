@@ -263,7 +263,7 @@ function refreshActivityList(){
 
 function sessionForDisplay(row){
   return {id:row.client_session_id,date:row.session_date,startedAt:row.started_at,day:row.workout_day,
-    title:row.session_title||PROGRAM[row.workout_day]?.title||"Seduta",doneSets:row.completed_sets,totalSets:row.total_sets,details:row.exercise_details,postEnergy:row.post_energy??null};
+    title:row.session_title||PROGRAM[row.workout_day]?.title||"Seduta",doneSets:row.completed_sets,totalSets:row.total_sets,details:row.exercise_details,postEnergy:row.post_energy??null,durationMinutes:row.duration_minutes??null};
 }
 
 async function fetchFoodHistory(account){
@@ -281,7 +281,7 @@ async function fetchWorkoutHistory(account){
   var history=[],pageSize=100;
   for(var start=0;;start+=pageSize){
     var {data,error}=await sb.from("workout_sessions")
-      .select("id,client_session_id,session_date,started_at,workout_day,completed_sets,total_sets,exercise_details,session_title,post_energy")
+      .select("id,client_session_id,session_date,started_at,workout_day,completed_sets,total_sets,exercise_details,session_title,post_energy,duration_minutes")
       .eq("user_id",account).order("session_date",{ascending:false}).order("id",{ascending:false}).range(start,start+pageSize-1);
     if(error)return {error};
     history.push(...data);
@@ -446,116 +446,65 @@ function renderMobility(day,main){
 }
 
 function trimpOf(a){return (a.duration||0)*Math.pow((a.avgHR||100)/100,2)}
-function computeACWR(acts){var now=Date.now(),acute=0,chronic28=0;acts.forEach(function(a){if(!a.date)return;var d=(now-a.date)/86400000,t=trimpOf(a);if(d<0)return;if(d<=7)acute+=t;if(d<=28)chronic28+=t});var chronic=chronic28/4;var ratio=chronic>0?acute/chronic:0;return{acute:acute,chronic:chronic,ratio:ratio}}
-function computeMonotony(acts){var now=Date.now(),daily=[0,0,0,0,0,0,0];acts.forEach(function(a){if(!a.date)return;var d=Math.floor((now-a.date)/86400000);if(d>=0&&d<7)daily[d]+=trimpOf(a)});var mean=daily.reduce(function(s,x){return s+x},0)/7;var variance=daily.reduce(function(s,x){return s+Math.pow(x-mean,2)},0)/7;var sd=Math.sqrt(variance);var mono=sd>0?mean/sd:0;return{mean:mean,sd:sd,monotony:mono,strain:mean*7*mono,daily:daily}}
-function computeReadiness(acts){
-  var score=100,factors=[];var hrv=state.hrv.current||0,base=state.hrv.baseline||65;
-  if(!hrv||!state.hrv.sleep||!state.hrv.baseline||!acts.some((activity)=>activity.date<=Date.now()-28*86400000))return{score:null,factors:[]};
-  if(hrv){var r=hrv/base;if(r<0.85){score-=20;factors.push({n:"HRV basso",i:-20})}else if(r<0.95){score-=10;factors.push({n:"HRV sotto media",i:-10})}}
-  var sleep=state.hrv.sleep||0;if(sleep){if(sleep<6){score-=20;factors.push({n:"Sonno <6h",i:-20})}else if(sleep<7){score-=10;factors.push({n:"Sonno <7h",i:-10})}}
-  var acwr=computeACWR(acts);if(acwr.ratio>0){if(acwr.ratio>1.5){score-=25;factors.push({n:"Carico acuto alto",i:-25})}else if(acwr.ratio>1.3){score-=10;factors.push({n:"Carico in crescita",i:-10})}else if(acwr.ratio<0.8){score-=5;factors.push({n:"Carico basso",i:-5})}}
-  var last=null;acts.forEach(function(a){if(!last||a.date>last.date)last=a});var days=last?(Date.now()-last.date)/86400000:999;
-  if(days<1){score-=15;factors.push({n:"Allenamento <24h",i:-15})}else if(days>7){score-=5;factors.push({n:"Fermo >7gg",i:-5})}
-  score=Math.max(0,Math.min(100,score));return{score:score,factors:factors};
-}
-function computeIntensityZones(acts){var maxHR=state.userSettings.maxHR||190,z={low:0,mid:0,high:0};acts.forEach(function(a){if(!a.avgHR||!a.duration)return;var pct=a.avgHR/maxHR;if(pct<0.70)z.low+=a.duration;else if(pct<0.80)z.mid+=a.duration;else z.high+=a.duration});return z}
-function computeTypeDistribution(acts){var m={};acts.forEach(function(a){var t=normalizeType(a.type);if(!m[t])m[t]=0;m[t]+=a.duration||0});return m}
-function computeWorkRest(acts){var now=Date.now(),days=new Set(acts.filter((a)=>a.date&&a.date<=now).map((a)=>model.localDay(a.date,timeZone)));var active=0;for(var i=0;i<30;i++){if(days.has(model.localDay(now,timeZone,-i)))active++}return{active:active,rest:30-active,total:30}}
 function computeWeeklyLoad(acts){var weeks=[0,0,0,0,0,0],now=Date.now();acts.forEach(function(a){if(!a.date)return;var d=Math.floor((now-a.date)/86400000);var w=Math.floor(d/7);if(w>=0&&w<6)weeks[5-w]+=trimpOf(a)});return weeks}
-function computeStrengthStats(acts){var now=Date.now(),w=0;acts.forEach(function(a){if(!a.date)return;var d=(now-a.date)/86400000;if(d<=7&&normalizeType(a.type)==="strength")w++});return{strengthPerWeek:w}}
-
 function renderForma(main){
-  var acts=state.garminActivities||[];
-  var readiness=computeReadiness(acts);
-  var acwr=computeACWR(acts);
-  var mono=computeMonotony(acts);
-  var recent=acts.filter((a)=>a.date<=Date.now()&&a.date>=Date.now()-30*86400000);
-  var zones=computeIntensityZones(recent);
-  var types=computeTypeDistribution(recent);
-  var wr=computeWorkRest(acts);
-  var weekly=computeWeeklyLoad(acts);
-  var strength=computeStrengthStats(acts);
+  const date=todayKey(), garmin=coachGarminSummary(date);
+  const recentFrom=model.localDay(date+"T12:00:00Z",timeZone,-2);
+  const metrics=[
+    ["HRV","ms","hrv",garmin.hrv],
+    ["Sonno","h","sleep_hours",garmin.sleepMinutes],
+    ["Frequenza a riposo","bpm","resting_hr",garmin.restingBpm],
+  ];
+  const healthCards=metrics.map(([label,unit,column,reading])=>{
+    const manual=(state.manualHealth??[]).find(row=>row.log_date<=date&&Number(row[column])>0);
+    const useManual=manual&&(!reading||manual.log_date>reading.date);
+    const value=useManual?Number(manual[column]):column==="sleep_hours"?reading?.value/60:reading?.value;
+    if(!value)return '<div><dt>'+label+'</dt><dd>Dato assente</dd></div>';
+    const day=useManual?manual.log_date:reading.date;
+    const source=useManual?"Manuale":"Garmin";
+    const reference=column==="hrv"?
+      (Number(state.hrv.baseline)>0?"Riferimento impostato: "+foodNumber(Number(state.hrv.baseline)," ms"):
+        !useManual&&reading.baseline!==null?
+          "Media personale: "+foodNumber(reading.baseline," ms")+" su "+reading.baselineNights+" rilevazioni":
+          "Riferimento personale non ancora disponibile"):null;
+    return '<div><dt>'+label+'</dt><dd>'+foodNumber(value," "+unit)+'</dd><small>'+source+' · '+
+      formShortDate(day)+(day<recentFrom?' · Dato precedente':'')+'</small>'+
+      (reference?'<small>'+escapeHtml(reference)+'</small>':'')+'</div>';
+  }).join("");
 
-  var statusLabel,statusColor,statusDesc;
-  if(readiness.score===null){statusLabel="DATI INSUFFICIENTI";statusColor="#8fa3c4";statusDesc="Servono HRV recente, baseline personale, sonno e almeno 28 giorni di storico."}
-  else{statusLabel="STIMA APOLLOFIT";statusColor="#38bdf8";statusDesc="Punteggio orientativo dalle ultime misure e dal carico registrato."}
+  const start=model.localDay(date+"T12:00:00Z",timeZone,-29);
+  const activities=(state.garminActivities??[]).filter(activity=>Number.isFinite(activity.date)&&
+    activity.date<=Date.now()&&model.localDay(activity.date,timeZone)>=start);
+  const sessions=workoutSessions().filter(session=>Number.isFinite(Date.parse(session.date))&&
+    Date.parse(session.date)<=Date.now()&&model.localDay(session.date,timeZone)>=start);
+  const days=new Set([...activities,...sessions].map(item=>model.localDay(item.date,timeZone)));
+  const hrv=Number(state.hrv.current)||"", sleep=Number(state.hrv.sleep)||"";
+  const base=Number(state.hrv.baseline)||"";
+  const regular=activities.slice(0,20).map(activity=>'<tr><td>'+formShortDate(model.localDay(activity.date,timeZone))+
+    '</td><td>'+escapeHtml((EXPECTED_RANGES[normalizeType(activity.type)]||EXPECTED_RANGES.other).label)+
+    '</td><td>'+(activity.duration>0?foodNumber(Math.round(activity.duration)," min"):"—")+
+    '</td><td>'+(activity.avgHR>0?foodNumber(Math.round(activity.avgHR)," bpm"):"—")+'</td></tr>').join("");
 
-  var h=formProgressHtml()+'<div class="dash-header" style="border-color:'+statusColor+'">';
-  h+='<div class="readiness-gauge"><svg width="100%" height="100%" viewBox="0 0 180 180"><circle cx="90" cy="90" r="75" fill="none" stroke="#1a2540" stroke-width="14"/>';
-  var circ=2*Math.PI*75;var offset=circ*(1-readiness.score/100);
-  h+='<circle cx="90" cy="90" r="75" fill="none" stroke="'+statusColor+'" stroke-width="14" stroke-linecap="round" stroke-dasharray="'+circ+'" stroke-dashoffset="'+offset+'"/></svg>';
-  h+='<div class="readiness-val" style="color:'+statusColor+'">'+(readiness.score??"—")+'</div><div class="readiness-lbl">READINESS</div></div>';
-  h+='<div class="dash-badge" style="background:'+statusColor+';color:#0b1220">'+statusLabel+'</div>';
-  h+='<div class="dash-desc">'+statusDesc+'</div></div>';
-
-  var hrv=Number(state.hrv.current)||0,base=Number(state.hrv.baseline)||65;
-  var hrvStatus,hrvColor,hrvPct=0;
-  if(!hrv){hrvStatus="Non inserito";hrvColor="#8fa3c4"}
-  else{hrvPct=Math.min(100,Math.round((hrv/base)*100));if(hrv>=base-5){hrvStatus="In equilibrio";hrvColor="#4ade80"}else if(hrv>=base-12){hrvStatus="Sotto baseline";hrvColor="#fbbf24"}else{hrvStatus="Basso";hrvColor="#f87171"}}
-  var sleep=Number(state.hrv.sleep)||0;var sleepColor=sleep>=7?"#4ade80":sleep>=6?"#fbbf24":sleep>0?"#f87171":"#8fa3c4";
-  var sleepStatus=!sleep?"Non inserito":sleep>=7?"Ottimo":sleep>=6?"Sufficiente":"Insufficiente";
-  var acwrColor=acwr.chronic===0?"#8fa3c4":acwr.ratio<0.8?"#fbbf24":acwr.ratio<=1.3?"#4ade80":acwr.ratio<=1.5?"#fbbf24":"#f87171";
-  var acwrStatus=acwr.chronic===0?"Nessun dato":acwr.ratio<0.8?"Basso":acwr.ratio<=1.3?"Ottimale":acwr.ratio<=1.5?"Alto":"Sovraccarico";
-  var last=null;acts.forEach(function(a){if(!last||a.date>last.date)last=a});
-  var daysSince=last?Math.round((Date.now()-last.date)/86400000):999;
-  var freshColor=daysSince>7?"#fbbf24":daysSince>3?"#4ade80":daysSince>=1?"#fbbf24":"#f87171";
-  var freshStatus=daysSince>7?"Fermo":daysSince>3?"Fresco":daysSince>=1?"Recente":"Oggi";
-
-  h+='<div class="kpi-grid">';
-  h+='<div class="kpi-card" style="border-color:'+hrvColor+'"><h4>HRV</h4><div class="kpi-val" style="color:'+hrvColor+'">'+(hrv||"--")+'</div><span class="kpi-status" style="background:'+hrvColor+'22;color:'+hrvColor+'">'+hrvStatus+'</span><div class="kpi-bar"><div class="kpi-bar-fill" style="width:'+hrvPct+'%;background:'+hrvColor+'"></div></div><div class="kpi-hint">Baseline '+base+' ms</div></div>';
-  h+='<div class="kpi-card" style="border-color:'+sleepColor+'"><h4>Sonno</h4><div class="kpi-val" style="color:'+sleepColor+'">'+(sleep?sleep+"h":"--")+'</div><span class="kpi-status" style="background:'+sleepColor+'22;color:'+sleepColor+'">'+sleepStatus+'</span><div class="kpi-bar"><div class="kpi-bar-fill" style="width:'+Math.min(100,(sleep/8)*100)+'%;background:'+sleepColor+'"></div></div><div class="kpi-hint">Obiettivo 7-8h</div></div>';
-  h+='<div class="kpi-card" style="border-color:'+acwrColor+'"><h4>ACWR</h4><div class="kpi-val" style="color:'+acwrColor+'">'+(acwr.ratio?acwr.ratio.toFixed(2):"--")+'</div><span class="kpi-status" style="background:'+acwrColor+'22;color:'+acwrColor+'">'+acwrStatus+'</span><div class="kpi-bar"><div class="kpi-bar-fill" style="width:'+Math.min(100,(acwr.ratio/2)*100)+'%;background:'+acwrColor+'"></div></div><div class="kpi-hint">Ottimale 0.8-1.3</div></div>';
-  h+='<div class="kpi-card" style="border-color:'+freshColor+'"><h4>Freschezza</h4><div class="kpi-val" style="color:'+freshColor+'">'+(daysSince<100?daysSince+"g":"--")+'</div><span class="kpi-status" style="background:'+freshColor+'22;color:'+freshColor+'">'+freshStatus+'</span><div class="kpi-bar"><div class="kpi-bar-fill" style="width:'+Math.min(100,((daysSince||0)/10)*100)+'%;background:'+freshColor+'"></div></div><div class="kpi-hint">Giorni da ultimo</div></div></div>';
-
-  if(mono.monotony>2){h+='<div class="alert-box"><strong>Monotonia alta ('+mono.monotony.toFixed(1)+')</strong>Varia di piu: 1 giorno facile ogni 2 intensi.</div>'}
-
-  var tLabels={running:"Corsa",trail:"Trail",treadmill:"Tapis",cycling:"Bici",strength:"Forza",snowboard:"Snowboard","resort skiing":"Sci",hiking:"Trekking",walking:"Camminata",other:"Altro"};
-  var tColors={running:"#38bdf8",trail:"#22d3ee",treadmill:"#0ea5e9",cycling:"#a78bfa",strength:"#f472b6",snowboard:"#fbbf24","resort skiing":"#fb923c",hiking:"#84cc16",walking:"#4ade80",other:"#8fa3c4"};
-  var tKeys=Object.keys(types).filter(function(k){return types[k]>0});
-  if(tKeys.length>0){
-    var totalType=tKeys.reduce(function(s,k){return s+types[k]},0);
-    var segs=tKeys.map(function(k){return{label:tLabels[k]||k,value:types[k],color:tColors[k]||"#8fa3c4"}});segs.sort(function(a,b){return b.value-a.value});
-    var cum=0;var grad=segs.map(function(s){var st=cum,en=cum+(s.value/totalType)*100;cum=en;return s.color+' '+st+'% '+en+'%'}).join(", ");
-    h+='<div class="chart-card"><h3>Distribuzione attivita (30gg)</h3><div class="pie-wrap"><div class="pie-chart" style="background:conic-gradient('+grad+')"><div class="pie-hole">'+Math.round(totalType/60)+'<small>ORE</small></div></div><div class="pie-legend">';
-    segs.forEach(function(s){h+='<div class="legend-item"><span class="legend-dot" style="background:'+s.color+'"></span>'+s.label+'<span class="legend-val">'+(Math.round(s.value/60*10)/10)+'h</span></div>'});
-    h+='</div></div></div>';
-  }
-
-  var totalZ=zones.low+zones.mid+zones.high;
-  if(totalZ>0){
-    var zSeg=[{label:"Bassa (Z1-Z2)",value:zones.low,color:"#4ade80"},{label:"Media (Z3)",value:zones.mid,color:"#fbbf24"},{label:"Alta (Z4-Z5)",value:zones.high,color:"#f87171"}].filter(function(s){return s.value>0});
-    var cumZ=0;var gradZ=zSeg.map(function(s){var st=cumZ,en=cumZ+(s.value/totalZ)*100;cumZ=en;return s.color+' '+st+'% '+en+'%'}).join(", ");
-    h+='<div class="chart-card"><h3>Intensita del lavoro</h3><div class="pie-wrap"><div class="pie-chart" style="background:conic-gradient('+gradZ+')"><div class="pie-hole">'+Math.round(totalZ/60)+'<small>ORE</small></div></div><div class="pie-legend">';
-    zSeg.forEach(function(s){var pct=Math.round((s.value/totalZ)*100);h+='<div class="legend-item"><span class="legend-dot" style="background:'+s.color+'"></span>'+s.label+'<span class="legend-val">'+pct+'%</span></div>'});
-    h+='</div></div></div>';
-  }
-
-  var wrPct=Math.round((wr.active/wr.total)*100);var gradWr='#38bdf8 0% '+wrPct+'%, #1a2540 '+wrPct+'% 100%';
-  h+='<div class="chart-card"><h3>Lavoro vs Riposo (30gg)</h3><div class="pie-wrap"><div class="pie-chart" style="background:conic-gradient('+gradWr+')"><div class="pie-hole">'+wr.active+'<small>ATTIVI</small></div></div><div class="pie-legend">';
-  h+='<div class="legend-item"><span class="legend-dot" style="background:#38bdf8"></span>Attivi<span class="legend-val">'+wr.active+'</span></div>';
-  h+='<div class="legend-item"><span class="legend-dot" style="background:#1a2540"></span>Riposo<span class="legend-val">'+wr.rest+'</span></div></div></div></div>';
-
-  if(weekly.some(function(w){return w>0})){
-    var maxW=Math.max.apply(null,weekly);var labels=["5w fa","4w fa","3w fa","2w fa","1w fa","Questa"];
-    h+='<div class="chart-card"><h3>Carico ultime 6 settimane</h3><div class="bar-chart">';
-    for(var i=0;i<6;i++){var hPct=maxW>0?(weekly[i]/maxW)*100:0;var col=weekly[i]>maxW*0.7?"#f87171":weekly[i]>0?"#38bdf8":"#24314e";h+='<div class="bar-col"><div class="bar-val" style="color:'+col+'">'+Math.round(weekly[i])+'</div><div class="bar" style="height:'+hPct+'%;background:'+col+'"></div><div class="bar-lbl">'+labels[i]+'</div></div>'}
-    h+='</div></div>';
-  }
-
-  h+='<div class="card-box"><h3>Aggiorna HRV / RHR / Sonno</h3><div class="grid-3">';
-  h+='<div class="field"><label>HRV (ms)</label><input type="number" id="in-hrv" value="'+(hrv||"")+'" /></div>';
-  h+='<div class="field"><label>FC riposo</label><input type="number" id="in-rhr" value="'+(Number(state.hrv.rhr)||"")+'" /></div>';
-  h+='<div class="field"><label>Sonno (h)</label><input type="number" step="0.5" id="in-sleep" value="'+(sleep||"")+'" /></div></div>';
-  h+='<div class="grid-2"><div class="field"><label>Baseline HRV</label><input type="number" id="in-baseline" value="'+base+'" /></div>';
-  h+='<div class="field"><label>FC max</label><input type="number" id="in-maxhr" value="'+(Number(state.userSettings.maxHR)||190)+'" /></div></div>';
-  h+='<button class="btn primary" onclick="saveHRV()">Salva</button></div>';
-
-  if(acts.length>0){
-    h+='<div class="card-box"><h3>Attivita ('+acts.length+')</h3><div class="table-scroll"><table class="act-table"><thead><tr><th>Data</th><th>Tipo</th><th>Dur</th><th>FC</th><th>Kcal</th><th>Verdetto</th></tr></thead><tbody>';
-    acts.slice().sort(function(a,b){return(b.date||0)-(a.date||0)}).slice(0,20).forEach(function(a){var an=analyzeActivity(a);var ds=a.date?new Date(a.date).toLocaleDateString("it-IT"):"--";var vl=an.overall==="above"?"Sopra":an.overall==="below"?"Sotto":"In linea";h+='<tr><td>'+ds+'</td><td><span class="badge-type">'+(an.range.label||"Altro")+'</span></td><td>'+(a.duration?Math.round(a.duration)+"m":"-")+'</td><td>'+(a.avgHR?Math.round(a.avgHR):"-")+'</td><td>'+(a.calories?Math.round(a.calories):"-")+'</td><td><span class="verdict '+an.overall+'">'+vl+'</span></td></tr>'});
-    h+='</tbody></table></div></div>';
-  }
-  main.innerHTML=h;
+  main.innerHTML=formProgressHtml()+
+    '<section class="card-box"><h3>Recupero · ultime misure</h3><dl class="coach-metrics forma-health">'+healthCards+'</dl>'+
+    (garmin.lastSync?'<p class="compact-note">Ultimo aggiornamento Garmin · '+escapeHtml(formatWorkoutDate(garmin.lastSync))+'</p>':'')+
+    '<button type="button" class="btn" onclick="go(\'recupero\')">Recupero dopo le sedute</button></section>'+
+    '<section class="card-box"><h3>Attività negli ultimi 30 giorni</h3><dl class="forma-summary-list">'+
+    '<div><dt>Giorni con attività registrata</dt><dd>'+days.size+' / 30</dd></div>'+
+    '<div><dt>Giorni senza attività registrata</dt><dd>'+(30-days.size)+' / 30</dd></div></dl>'+
+    '<p class="compact-note">I giorni vengono contati una volta, anche con una seduta ApolloFit e una registrazione Garmin.</p>'+
+    '<details class="form-progress-entry"><summary>Frequenza cardiaca e durata</summary>'+
+    '<p class="compact-note">L’import disponibile include la frequenza media. I minuti nelle singole zone non sono disponibili.</p>'+
+    (regular?'<div class="table-scroll"><table class="act-table"><thead><tr><th>Data</th><th>Tipo</th><th>Durata</th>'+
+      '<th>FC media</th></tr></thead><tbody>'+regular+'</tbody></table></div>':'<p>Nessuna attività importata in questo periodo.</p>')+
+    '</details></section>'+
+    '<details class="card-box form-progress-entry"><summary>Inserimento manuale e riferimento HRV</summary>'+
+    '<form onsubmit="saveHRV(event)"><div class="grid-2">'+
+    '<label>HRV (ms)<input type="number" id="in-hrv" min="1" value="'+hrv+'"></label>'+
+    '<label>FC a riposo (bpm)<input type="number" id="in-rhr" min="1" value="'+(Number(state.hrv.rhr)||"")+'"></label>'+
+    '<label>Sonno (h)<input type="number" id="in-sleep" min="0.1" max="24" step="0.1" value="'+sleep+'"></label>'+
+    '<label>Riferimento HRV (ms)<input type="number" id="in-baseline" min="1" value="'+base+'"></label>'+
+    '</div><button class="btn primary" type="submit">Salva misure</button><p id="manual-health-status" role="status"></p></form></details>';
 }
 
 var EXPECTED_RANGES={running:{dur:[15,90],hr:[110,175],cal:[100,700],label:"Corsa"},trail:{dur:[25,180],hr:[120,175],cal:[200,1200],label:"Trail"},treadmill:{dur:[15,60],hr:[110,175],cal:[100,600],label:"Tapis"},cycling:{dur:[20,120],hr:[100,160],cal:[150,800],label:"Bici"},strength:{dur:[25,60],hr:[90,145],cal:[150,500],label:"Forza"},snowboard:{dur:[120,400],hr:[90,155],cal:[400,1800],label:"Snowboard"},"resort skiing":{dur:[120,400],hr:[90,155],cal:[400,1800],label:"Sci"},hiking:{dur:[45,300],hr:[95,150],cal:[200,1000],label:"Trekking"},walking:{dur:[15,120],hr:[70,120],cal:[50,400],label:"Camminata"},other:{dur:[15,120],hr:[80,170],cal:[100,600],label:"Altro"}};
@@ -565,8 +514,8 @@ function analyzeActivity(a){var range=EXPECTED_RANGES[normalizeType(a.type)]||EX
 
 function generateAdvice(){
   var report=[];
-  var readiness=computeReadiness(state.garminActivities);
-  if(readiness.score===null)report.push({level:"med",icon:"",title:"Dati di recupero incompleti",body:"Apri Recupero per vedere le misure già disponibili."});
+  var wellness=coachGarminSummary(todayKey());
+  if(!wellness.hrv||!wellness.sleepMinutes)report.push({level:"med",icon:"",title:"Dati di recupero incompleti",body:"Apri Recupero per vedere le misure già disponibili."});
   if(state.garminStatus?.last_error)report.push({level:"med",icon:"",title:"Garmin da verificare",body:"Apri Dati per vedere l’esito dell’ultimo aggiornamento."});
   return report;
 }
@@ -583,7 +532,7 @@ function renderCoach(main){
   var acts=state.garminActivities||[];
   var advices=generateAdvice();
   var weekly=computeWeeklyLoad(acts);
-  var h=coachChatHtml()+'<details class="card-box coach-analysis"><summary>Carichi e recupero</summary><div class="chart-card"><h3>Carichi delle ultime 6 settimane</h3>';
+  var h=coachChatHtml()+'<details class="card-box coach-analysis"><summary>Carichi e recupero</summary><div class="chart-card"><h3>Indice stimato delle ultime 6 settimane</h3>';
   if(weekly.some(function(w){return w>0})){
     var maxW=Math.max.apply(null,weekly);var labels=["5w fa","4w fa","3w fa","2w fa","1w fa","Questa"];
     h+='<div class="bar-chart" style="height:140px">';
@@ -608,7 +557,7 @@ function renderCoach(main){
     var lvl=0;
     if(load>0){lvl=1;if(load>maxDay*0.25)lvl=2;if(load>maxDay*0.5)lvl=3;if(load>maxDay*0.75)lvl=4}
     var isToday=(kk===new Date().toISOString().slice(0,10))?"today":"";
-    h+='<div class="cal-day l'+lvl+' '+isToday+'" title="'+kk+': '+Math.round(load)+' TRIMP"></div>';
+    h+='<div class="cal-day l'+lvl+' '+isToday+'" title="'+kk+': '+Math.round(load)+' punti stimati"></div>';
   }
   h+='</div>';
   h+='<div class="cal-legend"><span style="background:#0e1626"></span><span style="background:#0e4429"></span><span style="background:#006d32"></span><span style="background:#26a641"></span><span style="background:#39d353"></span><span style="margin-left:6px">Meno → piu carico</span></div>';
@@ -685,21 +634,32 @@ async function askCoach(){
   return coachRequest;
 }
 
-async function saveHRV(){
-  var hrv=parseFloat(document.getElementById("in-hrv").value)||0;
-  var rhr=parseFloat(document.getElementById("in-rhr").value)||0;
-  var sleep=parseFloat(document.getElementById("in-sleep").value)||0;
-  var base=parseFloat(document.getElementById("in-baseline").value)||65;
-  var maxhr=parseFloat(document.getElementById("in-maxhr").value)||190;
-  state.hrv.current=hrv;state.hrv.rhr=rhr;state.hrv.sleep=sleep;state.hrv.baseline=base;state.userSettings.maxHR=maxhr;
-  saveLocal();
-  if(sb&&currentUser){
-    try{var today=new Date().toISOString().slice(0,10);
-      await sb.from("health_metrics").upsert({user_id:currentUser.id,log_date:today,hrv:hrv||null,resting_hr:rhr||null,sleep_hours:sleep||null},{onConflict:"user_id,log_date"});
-      await sb.from("profiles").upsert({id:currentUser.id,hrv_baseline:base,max_hr:maxhr},{onConflict:"id"});
-    }catch(e){}
-  }
-  renderMain();alert("Salvato!");
+async function saveHRV(event){
+  event.preventDefault();
+  const status=document.getElementById("manual-health-status");
+  if(!sb||!currentUser||!navigator.onLine){status.textContent="Connettiti per salvare le misure.";return;}
+  const value=id=>Number(document.getElementById(id).value)||null;
+  const account=currentUser.id, date=todayKey();
+  const manual={user_id:account,log_date:date,hrv:value("in-hrv"),resting_hr:value("in-rhr"),sleep_hours:value("in-sleep")};
+  const base=value("in-baseline");
+  const button=event.submitter;
+  button.disabled=true;
+  try{
+    const profile=await sb.from("profiles").upsert({id:account,hrv_baseline:base},{onConflict:"id"});
+    if(profile.error)throw profile.error;
+    if(currentUser?.id!==account)return;
+    state.hrv.baseline=base;
+    saveLocal();
+    const health=await sb.from("health_metrics").upsert(manual,{onConflict:"user_id,log_date"});
+    if(health.error)throw health.error;
+    if(currentUser?.id!==account)return;
+    state.manualHealth=[manual,...(state.manualHealth??[]).filter(row=>row.log_date!==date)];
+    state.hrv={...state.hrv,current:manual.hrv,rhr:manual.resting_hr,sleep:manual.sleep_hours};
+    saveLocal();
+    status.textContent="Misure salvate.";
+  }catch{
+    status.textContent="Salvataggio incompleto. Riprova.";
+  }finally{button.disabled=false;}
 }
 
 function detectSep(l){var c=(l.match(/,/g)||[]).length,s=(l.match(/;/g)||[]).length;return s>c?";":","}

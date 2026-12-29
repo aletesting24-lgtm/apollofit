@@ -223,7 +223,10 @@ export function overlappingGarminActivity(session, activities) {
   const start = Date.parse(session.startedAt);
   if (!Number.isFinite(start) || !Number.isFinite(finish) || start >= finish) return null;
   const options = activities.filter((activity) => {
-    if (!/strength|weight|training|fitness_equipment/i.test(activity.activity_type)) return false;
+    const type=session.day==="extra-aerobic"?
+      /cardio|indoor|cycling|bik|treadmill|elliptical|walking|fitness_equipment/i:
+      /strength|weight|training|fitness_equipment/i;
+    if (!type.test(activity.activity_type)) return false;
     const beginning = Date.parse(activity.started_at);
     const length = activity.duration_seconds * 1000;
     const overlap = Math.min(finish, beginning + length) - Math.max(start, beginning);

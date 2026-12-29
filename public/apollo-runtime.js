@@ -123,6 +123,7 @@ function exerciseDetailsHtml(detail) {
 }
 
 let historyFilter = "";
+let historyCategory = "";
 let visibleHistorySessions = 20;
 
 function renderHistory(main) {
@@ -133,15 +134,21 @@ function renderHistory(main) {
     if (detail.name) exercises.set(detail.name.trim().toLowerCase(), detail.name);
   }
   const entries = [...exercises].sort((a,b) => a[1].localeCompare(b[1], "it"));
-  const filtered = historyFilter ? all.filter((session) =>
-    session.details?.some((detail) => detail.name?.trim().toLowerCase() === historyFilter)) : all;
+  const isExtra=session=>GUIDED_EXTRA_BLOCKS.some(block=>block.id===session.day);
+  const filtered=all.filter(session=>
+    (!historyCategory||(historyCategory==="extra"?isExtra(session):!isExtra(session)))&&
+    (!historyFilter||historyCategory==="extra"||session.details?.some(detail=>detail.name?.trim().toLowerCase()===historyFilter)));
   let html = '<div class="day-head"><h2>Cronologia</h2><p class="compact-note">Volume = kg × ripetizioni delle serie completate con entrambi i valori.</p></div>';
   if (!all.length) {
     main.innerHTML = html + '<div class="card-box"><p>Le sedute registrate in ApolloFit compariranno qui.</p>' +
       '<button class="btn primary" onclick="go(\'A\')">Apri allenamento A</button></div>';
     return;
   }
-  if (entries.length) {
+  html+='<div class="card-box history-filter"><label for="history-category">Tipo di seduta</label><br>'+
+    '<select id="history-category" onchange="setHistoryCategory(this.value)">'+
+    [["","Tutte"],["workout","Allenamento e Libreria"],["extra","Extra"]].map(([key,label])=>
+      '<option value="'+key+'"'+(key===historyCategory?' selected':'')+'>'+label+'</option>').join("")+'</select></div>';
+  if (entries.length&&historyCategory!=="extra") {
     html += '<div class="card-box history-filter"><label for="history-exercise">Esercizio</label><br>' +
       '<select id="history-exercise" onchange="setHistoryExercise(this.value)"><option value="">Tutti gli esercizi</option>';
     for (const [key, name] of entries) html += '<option value="' + escapeHtml(key) + '"' +
@@ -158,16 +165,25 @@ function renderHistory(main) {
     }
     html += '</div>';
   }
+  if(!filtered.length)html+='<p class="compact-note">Nessuna seduta corrisponde al filtro.</p>';
+  const linked=new Set();
   for (const [index, session] of filtered.slice(0,visibleHistorySessions).entries()) {
+    const extra=isExtra(session);
+    const match=extra?model.overlappingGarminActivity(session,state.garminRows??[]):null;
+    const garmin=match&&!linked.has(match.garmin_activity_id)?match:null;
+    if(garmin)linked.add(garmin.garmin_activity_id);
     const total = model.workoutVolume(session.details);
     const details = (session.details || []).filter((detail) =>
       (!historyFilter || detail.name?.trim().toLowerCase() === historyFilter) &&
       (detail.load || detail.skipped || detail.sets?.some((set) => set.completed)));
     html += '<details class="card-box recovery-session"' + (index === 0 ? ' open' : '') + '><summary><strong>' +
       escapeHtml(session.title) + '</strong> · ' + escapeHtml(formatWorkoutDate(session.date)) +
-      (total.counted ? ' · ' + escapeHtml(formatKg(total.kg)) : '') + '</summary>' +
-      recoveryLine("Volume seduta", total.counted ? formatKg(total.kg) : "Non disponibile") +
-      recoveryLine("Serie completate", session.doneSets + "/" + session.totalSets)+
+      (extra&&session.durationMinutes?' · '+foodNumber(session.durationMinutes," min"):
+        total.counted?' · '+escapeHtml(formatKg(total.kg)):'')+'</summary>'+
+      (extra?recoveryLine("Tipo","Extra")+recoveryLine("Esercizi completati",session.doneSets+"/"+session.totalSets)+
+        (garmin?recoveryLine("Attività Garmin nello stesso orario",garmin.name||garmin.activity_type):""):
+        recoveryLine("Volume seduta",total.counted?formatKg(total.kg):"Non disponibile")+
+        recoveryLine("Serie completate",session.doneSets+"/"+session.totalSets))+
       (session.postEnergy?recoveryLine("Energia a fine seduta",session.postEnergy+"/10"):"");
     if (total.missing && total.counted) html += '<p class="compact-note">Volume parziale · ' +
       total.missing + ' serie senza peso o ripetizioni.</p>';
@@ -177,6 +193,14 @@ function renderHistory(main) {
   }
   if (filtered.length > visibleHistorySessions) html += '<button class="btn" onclick="showMoreHistory()">Mostra altre sedute</button>';
   main.innerHTML = html;
+}
+
+function setHistoryCategory(value) {
+  historyCategory=value;
+  historyFilter="";
+  visibleHistorySessions=20;
+  renderMain();
+  document.getElementById("history-category")?.focus();
 }
 
 function setHistoryExercise(value) {
@@ -241,7 +265,9 @@ function renderRecovery(main) {
       escapeHtml(item.title) + '</strong> · ' + escapeHtml(formatWorkoutDate(item.date)) + '</summary>';
     if (item.session) {
       const session = item.session;
-      html += recoveryLine("Serie completate", session.doneSets + "/" + session.totalSets);
+      const extra=GUIDED_EXTRA_BLOCKS.some(block=>block.id===session.day);
+      html += recoveryLine(extra?"Esercizi completati":"Serie completate", session.doneSets + "/" + session.totalSets);
+      if (extra&&session.durationMinutes)html+=recoveryLine("Durata dichiarata",session.durationMinutes+" min");
       if (session.pending) html += '<p class="status-line warn">In attesa di sincronizzazione</p>';
       if (Array.isArray(session.details)) {
         html += session.details.filter((detail) => detail.skipped || detail.load || detail.sets?.some((set) => set.completed))
@@ -418,7 +444,9 @@ async function flushWorkoutQueue() {
   if (flushing || !currentUser || !navigator.onLine || !state.pending.length) return flushing;
   const account = currentUser.id;
   flushing = (async () => {
-    for (const row of state.pending.slice()) {
+    while (currentUser?.id === account && state.pending.length) {
+      const row = state.pending[0];
+      if(row.user_id!==account)return;
       const { error } = await sb.from("workout_sessions")
         .upsert(row, { onConflict: "client_session_id", ignoreDuplicates: true });
       if (error) { setStatus("Seduta in attesa di sincronizzazione"); break; }

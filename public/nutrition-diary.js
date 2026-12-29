@@ -83,10 +83,9 @@ function updateMealSyncLabels() {
     "Check-in salvato sul telefono. Sincronizzazione in attesa.":"Check-in registrato.";
   const retry=document.getElementById("nutrition-retry");
   if(retry)retry.hidden=!pending.profile&&!Object.keys(pending.meals).length;
-  for(const [key] of nutritionModel.MEALS) {
-    const indicator=document.getElementById("meal-sync-"+key);
-    if(indicator)indicator.hidden=!pending.meals[date+":"+key];
-  }
+  for(const [key] of nutritionModel.MEALS)updateMealLabel(date,key);
+  const dayStatus=document.getElementById("food-day-status");
+  if(dayStatus)dayStatus.textContent=foodDayStatus(date);
 }
 
 function setNutritionStatus(message) {
@@ -118,40 +117,38 @@ function renderFood(main) {
   const targets=nutritionModel.nutritionTargets(profile,activities);
   const pending=nutritionPending();
   const waiting=Boolean(pending.profile||Object.keys(pending.meals).length);
-  let html='<div class="card-box nutrition-overview"><h2>Diario alimentare</h2>'+
-    '<label>Data<input type="date" id="food-date" value="'+foodValue(date)+'" onchange="setFoodDate(this.value)"></label>'+
-    '<p class="nutrition-protein">'+foodNumber(totals.protein," g")+' <span>di proteine registrate</span></p>';
-  if(targets) {
-    const [min,max]=targets.protein, value=totals.protein;
-    const text=value===null?"Aggiungi il primo pasto.":value<min?"Finora "+foodNumber(min-value," g")+" sotto il minimo.":
-      value>max?foodNumber(value-max," g")+" sopra l’intervallo di riferimento.":"Nel tuo intervallo di riferimento.";
-    html+='<p>Riferimento giornaliero '+min+'–'+max+' g. '+text+'</p>';
-  }
-  html+='<p><strong>'+foodNumber(totals.kcal," kcal")+'</strong> registrate</p>'+
-    '<details class="nutrition-extra"><summary>Altri nutrienti</summary><dl class="nutrition-totals">'+[
-    ["Carboidrati",foodNumber(totals.carbs," g")],
-    ["Grassi",foodNumber(totals.fat," g")],["Fibre",foodNumber(totals.fiber," g")],
-  ].map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join("")+'</dl></details>';
-  if(targets?.maintenance) {
-    html+='<p><strong>Mantenimento stimato '+foodNumber(targets.maintenance," kcal")+'</strong><br><span class="compact-note">'+
-      (targets.activityCount?"Di cui circa "+foodNumber(targets.exercise," kcal")+" extra da Garmin.":
-        "Stima di base. Nessuna attività Garmin con calorie utilizzabili per questa data.")+'</span></p>';
-  }
-  html+='<p id="nutrition-status" role="status">'+(waiting?"Modifiche da sincronizzare.":"")+'</p>'+
-    '<button id="nutrition-retry" type="button" class="btn" onclick="retryNutritionSync()"'+(waiting?'':' hidden')+
-    '>Riprova sincronizzazione</button></div>';
-  html+='<h3 class="nutrition-meals-heading">Pasti</h3>';
   const drafts=state.foodDrafts?.[date];
-  const firstDraft=nutritionModel.MEALS.find(([key])=>drafts?.[key]?.trim())?.[0];
-  html+=nutritionModel.MEALS.map(([key,label])=>foodMealHtml(key,label,day.meals[key],drafts?.[key],key===firstDraft,
-    Boolean(pending.meals[date+":"+key]))).join("");
   const savedMeals=Object.keys(day.meals).length;
-  const partial=Object.values(day.meals).some(meal=>meal.partial);
-  html+='<div class="card-box nutrition-close-day"><strong>'+ (day.complete?"Giornata chiusa":"Diario ancora aperto")+'</strong>'+
-    '<p id="food-day-hint" class="compact-note" role="status">'+(day.complete?(partial?"Giornata chiusa con valori parziali.":"Giornata confermata per il riepilogo di Forma."):
-      (savedMeals?savedMeals+" "+(savedMeals===1?"pasto registrato.":"pasti registrati."):"Aggiungi almeno un pasto."))+'</p>'+
-    '<button class="btn'+(day.complete?'':' primary')+'" type="button" onclick="toggleFoodDayComplete()">'+
-    (day.complete?"Riapri giornata":"Fine pasti")+'</button></div>';
+  const firstDraft=nutritionModel.MEALS.find(([key])=>drafts?.[key]?.trim())?.[0];
+  let html='<section class="card-box nutrition-overview"><div class="food-heading"><h2>Alimentazione</h2>'+
+    '<label><span class="sr-only">Data del diario</span><input type="date" id="food-date" value="'+foodValue(date)+
+    '" max="'+todayKey()+'" onchange="setFoodDate(this.value)"></label></div>'+
+    '<dl class="food-quick-totals"><div><dt>Proteine</dt><dd>'+foodNumber(totals.protein," g")+
+    (targets?'<small>Riferimento '+targets.protein.join("–")+' g</small>':'')+'</dd></div>'+
+    '<div><dt>Calorie registrate</dt><dd>'+foodNumber(totals.kcal," kcal")+'</dd></div></dl>'+
+    (targets&&totals.protein!==null?'<p class="compact-note">'+proteinDayHint(totals.protein,targets.protein)+'</p>':'')+
+    '<div class="nutrition-actions food-quick-actions">'+
+    '<button type="button" class="btn primary" onclick="openNextMeal()">Aggiungi pasto</button>'+
+    '<button type="button" class="btn" onclick="scanFoodForDay()">Scansiona</button></div>'+
+    '<div class="nutrition-close-day"><div><strong id="food-day-status">'+foodDayStatus(date)+'</strong>'+
+    '<p id="food-day-hint" class="compact-note" role="status">'+
+    (day.complete?(Object.values(day.meals).some(meal=>meal.partial)?"Valori parziali.":""):savedMeals?
+      savedMeals+(savedMeals===1?" pasto registrato":" pasti registrati"):"")+'</p></div>'+
+    '<button class="btn" type="button" onclick="toggleFoodDayComplete()">'+
+    (day.complete?"Riapri giornata":"Chiudi giornata")+'</button></div>'+
+    '<p id="nutrition-status" role="status">'+(waiting?"Modifiche da sincronizzare.":"")+'</p>'+
+    '<button id="nutrition-retry" type="button" class="btn" onclick="retryNutritionSync()"'+(waiting?'':' hidden')+
+    '>Riprova sincronizzazione</button></section>'+
+    '<h3 class="nutrition-meals-heading">Pasti</h3>'+
+    nutritionModel.MEALS.map(([key,label])=>foodMealHtml(key,label,day.meals[key],drafts?.[key],key===firstDraft,
+      Boolean(pending.meals[date+":"+key]))).join("")+
+    '<details class="card-box nutrition-extra"><summary>Fabbisogno e altri nutrienti</summary><dl class="nutrition-totals">'+[
+      ["Carboidrati",foodNumber(totals.carbs," g")],["Grassi",foodNumber(totals.fat," g")],
+      ["Fibre",foodNumber(totals.fiber," g")],
+    ].map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+value+'</dd></div>').join("")+'</dl>'+
+    (targets?.maintenance?'<p><strong>Mantenimento stimato '+foodNumber(targets.maintenance," kcal")+'</strong><br><span class="compact-note">'+
+      (targets.activityCount?"Di cui circa "+foodNumber(targets.exercise," kcal")+" extra da Garmin.":
+        "Stima di base. Nessuna attività Garmin con calorie utilizzabili per questa data.")+'</span></p>':'')+'</details>';
   html+=foodProfileHtml(profile);
   if(profile.gluten)html+='<details class="card-box nutrition-method"><summary>Controllo glutine attivo</summary><p>Per i prodotti a rischio verifica l’etichetta e considera la contaminazione in preparazione. <a href="https://www.celiachia.it/dieta-senza-glutine/labc-della-dieta-del-celiaco/" target="_blank" rel="noopener">Guida AIC</a></p></details>';
   const old=day.meals.spuntini;
@@ -170,6 +167,47 @@ function renderFood(main) {
   main.innerHTML=html;
 }
 
+function mealLabel(meal,draft,pending) {
+  if(draft?.trim())return "Bozza";
+  if(!meal)return "";
+  const sync=pending?"Sul telefono":"Sincronizzato";
+  return meal.partial?sync+" · parziale":sync;
+}
+
+function updateMealLabel(date,key) {
+  const label=document.getElementById("meal-label-"+key);
+  if(label)label.textContent=mealLabel(getFoodDay(date).meals[key],state.foodDrafts?.[date]?.[key],nutritionPending().meals[date+":"+key]);
+}
+
+function foodDayStatus(date) {
+  const day=getFoodDay(date);
+  if(!day.complete)return "Giornata aperta";
+  return nutritionPending().meals[date+":giornata_completa"]?"Giornata chiusa sul telefono":"Giornata chiusa";
+}
+
+function nextFoodMeal(date) {
+  const day=getFoodDay(date);
+  return (nutritionModel.MEALS.find(([key])=>state.foodDrafts?.[date]?.[key]?.trim())||
+    nutritionModel.MEALS.find(([key])=>!day.meals[key])||nutritionModel.MEALS.at(-1))[0];
+}
+
+function openNextMeal() {
+  const key=nextFoodMeal(state.currentDay||todayKey());
+  const panel=document.getElementById("meal-panel-"+key);
+  panel.open=true;
+  document.getElementById("meal-"+key).focus();
+}
+
+function scanFoodForDay() {
+  state.proteinDate=state.currentDay||todayKey();
+  const drafts=state.foodDrafts?.[state.proteinDate];
+  const saved=getFoodDay(state.proteinDate).meals;
+  const available=nutritionModel.MEALS.filter(([key])=>!drafts?.[key]?.trim());
+  state.proteinMeal=(available.find(([key])=>!saved[key])??available[0])?.[0]??nextFoodMeal(state.proteinDate);
+  go("protein");
+  openBarcodeScanner(true);
+}
+
 function foodMealHtml(key,label,meal,draft,open,pending) {
   const totals=meal?.totals??{kcal:meal?.kcal,protein:meal?.prot};
   const analyzedText=draft??meal?.text??"";
@@ -177,21 +215,20 @@ function foodMealHtml(key,label,meal,draft,open,pending) {
   const editing=Boolean(draft?.trim());
   return '<details class="meal-box nutrition-meal" name="nutrition-meals" id="meal-panel-'+key+'"'+(open?' open':'')+'>'+
     '<summary><span>'+label+'</span>'+
-    '<small id="meal-label-'+key+'">'+(editing?'Bozza':meal?.partial?'Aggiunto · stima parziale':
-      saved?'✓ Aggiunto':'')+'</small></summary>'+
+    '<small id="meal-label-'+key+'">'+mealLabel(meal,draft,pending)+'</small></summary>'+
     (saved?'<p class="compact-note meal-sync">'+foodNumber(totals.kcal," kcal")+' · '+foodNumber(totals.protein," g di proteine")+'</p>':'')+
-    '<p class="compact-note meal-sync" id="meal-sync-'+key+'"'+(pending?'':' hidden')+'>Salvato sul telefono · da sincronizzare</p><div class="meal-body">'+
+    '<div class="meal-body">'+
     '<label class="nutrition-label" for="meal-'+key+'">Cosa hai mangiato?</label><textarea id="meal-'+key+'" rows="2" maxlength="800"'+
     ' placeholder="Es. 100 g di yogurt greco e 20 g di mandorle" oninput="updateMealText(\''+key+'\',this.value)">'+
     foodValue(analyzedText)+'</textarea><div class="nutrition-actions">'+
-    '<button type="button" class="btn primary" onclick="quickSaveMeal(\''+key+'\')">'+(meal?"Aggiorna pasto":"Aggiungi pasto")+'</button>'+
+    '<button type="button" class="btn primary" onclick="quickSaveMeal(\''+key+'\')">'+(meal?"Aggiorna pasto":"Calcola e salva")+'</button>'+
     '<button type="button" class="btn" onclick="analyzeFood(\''+key+'\')">Controlla stima</button></div>'+
     '<p class="compact-note meal-hint">'+(editing?"Aggiungi il pasto per calcolare e registrare i valori.":"")+'</p>'+
     '<div id="review-'+key+'"></div></div></details>';
 }
 
 function setFoodDate(value) {
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(value))return;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||value>todayKey())return;
   state.currentDay=value;
   saveLocal();
   renderMain();
@@ -209,8 +246,7 @@ function updateMealText(key,value) {
   keepFoodDraft(key,value.trim()===meal?.text?undefined:value);
   const section=document.getElementById("meal-panel-"+key);
   section.querySelector(".meal-hint").textContent=value.trim()?"Le calorie e le proteine vengono calcolate al salvataggio.":"";
-  const label=document.getElementById("meal-label-"+key);
-  if(value.trim()&&value.trim()!==meal?.text)label.textContent="Bozza";
+  updateMealLabel(date,key);
   document.getElementById("review-"+key).replaceChildren();
 }
 
@@ -381,4 +417,10 @@ function saveNutritionProfile(event) {
   renderMain();
   setNutritionStatus(navigator.onLine?"Profilo salvato. Sincronizzazione in corso.":"Profilo salvato offline.");
   flushNutritionQueue();
+}
+
+function proteinDayHint(value,[min,max]) {
+  if(value<min)return "Finora "+foodNumber(min-value," g")+" sotto il minimo di riferimento.";
+  if(value>max)return foodNumber(value-max," g")+" sopra l’intervallo di riferimento.";
+  return "Proteine nell’intervallo di riferimento.";
 }
