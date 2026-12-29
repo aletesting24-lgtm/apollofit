@@ -422,30 +422,30 @@ function renderWorkout(workout,main){
 }
 
 const snowboardVideos = {
-  a1: ["HGKIFTL-TbE"],
-  a2: ["lNJ3DyibYZQ"],
-  a3: ["SKIyPKovnWg"],
-  "a3-2": ["xe19t2_6yis"],
-  a4: ["4I6txKzGkzk"],
-  a5: ["4hTUCDUQaNA"],
-  "a5-2": ["atUz_RyJgrg"],
-  a6: ["2Uw8oDIF2AY"],
-  b1: ["o9BC7lgN1bo"],
-  b2: ["_U9KjljQyd0"],
-  b3: ["-vPgHzuRI7I"],
-  "b3-2": ["DhxkHHRez7w"],
-  b4: ["-IpkZv8tZYM"],
-  b5: ["4hTUCDUQaNA"],
-  "b5-2": ["QmZ9jnirzd0"],
-  b6: ["oEDcmqsE65E"],
-  c1: ["FOcwoYX3baU"],
-  c2: ["Gp9WtBikJRA"],
-  c3: ["Zp7RG4jFScw"],
-  c4: ["0fE9xhq_4gk","Nel video la tenuta è dimostrata con un solo kettlebell. Per la tua variante segui la scheda."],
-  "c4-2": ["IphGZ8OlfYg"],
-  c5: ["SKIyPKovnWg"],
-  "c5-2": ["ri_xqwAsIqo"],
-  c6: ["YRRnnZsRs9U"],
+  a1: ["ZVjZI5B6sOk","Italiano"],
+  a2: ["OiQCRHKpL2A","Italiano"],
+  a3: ["MJbrQVEwMJE","Italiano"],
+  "a3-2": ["8yVU8Oe_WlA","Italiano"],
+  a4: ["KDMxvoJXnNU","Italiano","Guarda la versione con carico, in appoggio su una gamba."],
+  a5: ["6zfnhwEfDno","Italiano","Segui la variante in piedi con i manubri."],
+  "a5-2": ["atUz_RyJgrg","Fonte in inglese","Due piedi a terra e ginocchia piegate, per il lavoro sul soleo."],
+  a6: ["DzH_Mu2YUxI","Italiano","Segui la variante in ginocchio con la rotella."],
+  b1: ["o9BC7lgN1bo","Fonte in inglese","Lancio laterale contro la parete con rotazione di anche e tronco."],
+  b2: ["_ml0wRUcIRE","Italiano"],
+  b3: ["-vPgHzuRI7I","Fonte in inglese","Mani nelle maniglie del TRX, piedi a terra."],
+  "b3-2": ["PJRCwZ12YeU","Italiano","Alterna la tirata a destra e a sinistra."],
+  b4: ["2iuW8YdgWFI","Italiano"],
+  b5: ["6zfnhwEfDno","Italiano","Segui la variante in piedi con i manubri."],
+  "b5-2": ["atOld316t3U","Italiano"],
+  b6: ["itszswnzoFo","Italiano","Solleva le gambe tese senza slancio."],
+  c1: ["CAj-AeNO6Rg","Fonte in inglese","Scendi dal rialzo, atterra su una gamba e resta fermo 2 secondi."],
+  c2: ["J5G379JcfLk","Italiano"],
+  c3: ["njnDMk3L5_4","Italiano"],
+  c4: ["gBWdLhTou2Y","Fonte in inglese","Il video mostra come tenere due kettlebell al petto e fermarsi in basso. Nella tua scheda la tenuta dura 40 secondi."],
+  "c4-2": ["y2ePSu4NyFo","Italiano"],
+  c5: ["MJbrQVEwMJE","Italiano"],
+  "c5-2": ["rVo6nAsN240","Fonte in inglese","Rotazione in piedi con il bilanciere ancorato."],
+  c6: ["32nkOdvhVZE","Italiano"],
 };
 
 function exerciseGuideHtml(group,exercise,video){
@@ -459,7 +459,7 @@ function exerciseGuideHtml(group,exercise,video){
     (video?'<div class="exercise-video-link"><a href="https://www.youtube.com/watch?v='+video[0]+
       '" target="_blank" rel="noopener noreferrer" aria-label="Video YouTube: '+escapeHtml(group.name)+'">'+
       'Guarda su YouTube <span aria-hidden="true">↗</span></a>'+
-      (video[1]?'<small>'+escapeHtml(video[1])+'</small>':'')+'</div>':'')+'</details>';
+      '<small>'+escapeHtml(video[1])+(video[2]?' · '+escapeHtml(video[2]):'')+'</small></div>':'')+'</details>';
 }
 
 function renderMobility(day,main){
