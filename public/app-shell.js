@@ -465,7 +465,7 @@ function exerciseVideoHtml(name,[id,language,note]){
   return '<details class="exercise-video-link" name="workout-exercise-video" data-video="'+id+'" data-title="'+title+
     '" ontoggle="toggleExerciseVideo(this)"><summary>Riproduci video qui</summary>'+
     '<small>'+escapeHtml(language)+(note?' · '+escapeHtml(note):'')+'</small><div class="guided-player"></div>'+
-    '<a href="https://www.youtube.com/watch?v='+id+'" target="_blank" rel="noopener noreferrer" aria-label="Apri su YouTube: '+title+'">'+
+    youtubeSeekHtml()+'<a href="https://www.youtube.com/watch?v='+id+'" target="_blank" rel="noopener noreferrer" aria-label="Apri su YouTube: '+title+'">'+
     'Apri su YouTube <span aria-hidden="true">↗</span></a></details>';
 }
 

@@ -385,7 +385,8 @@ function guidedVideoHtml(video) {
   const watch='https://www.youtube.com/watch?v='+video.id+(video.start?'&amp;t='+video.start+'s':'');
   return '<details class="exercise-guide guided-video" ontoggle="loadGuidedVideo(this)" data-video="'+video.id+'" data-start="'+(video.start??0)+'">'+
     '<summary>Video guida · '+video.author+'</summary><div class="guide-content">'+
-    '<p>'+video.cue+'</p><div class="guided-player"></div><a href="'+watch+'" target="_blank" rel="noopener noreferrer">Apri su YouTube</a></div></details>';
+    '<p>'+video.cue+'</p><div class="guided-player"></div>'+youtubeSeekHtml(video.start)+
+    '<a href="'+watch+'" target="_blank" rel="noopener noreferrer">Apri su YouTube</a></div></details>';
 }
 
 function loadGuidedVideo(details) {
@@ -405,8 +406,31 @@ function appendYouTubePlayer(player,{id,title,start,autoplay=false}){
   iframe.allow=autoplay?"autoplay; encrypted-media; picture-in-picture":"encrypted-media; picture-in-picture";
   iframe.allowFullscreen=true;
   iframe.src="https://www.youtube-nocookie.com/embed/"+id+"?playsinline=1"+
-    (Number.isInteger(start)&&start>0?"&start="+start:"")+(autoplay?"&autoplay=1":"");
+    (Number.isInteger(start)&&start>0?"&start="+start:"")+(autoplay?"&autoplay=1&controls=1&fs=1":"");
   player.append(iframe);
+}
+
+function youtubeSeekHtml(start=0){
+  return '<form class="video-seek" onsubmit="seekYouTubeVideo(event)" aria-label="Vai a un punto del video">'+
+    '<label>Minuti<input name="minutes" type="number" inputmode="numeric" min="0" max="999" step="1" value="'+Math.floor(start/60)+'"></label>'+
+    '<label>Secondi<input name="seconds" type="number" inputmode="numeric" min="0" max="59" step="1" value="'+(start%60)+'"></label>'+
+    '<button type="submit" class="btn">Vai al punto</button></form>';
+}
+
+function seekYouTubeVideo(event){
+  event.preventDefault();
+  const form=event.currentTarget;
+  const iframe=form.closest("details[data-video]").querySelector(".guided-player iframe");
+  if(!iframe||!form.reportValidity())return;
+  const fields=new FormData(form);
+  const position=Number(fields.get("minutes"))*60+Number(fields.get("seconds"));
+  if(!Number.isSafeInteger(position)||position<0)return;
+  const url=new URL(iframe.src);
+  url.searchParams.set("autoplay","1");
+  if(position>0)url.searchParams.set("start",position);
+  else url.searchParams.delete("start");
+  iframe.allow="autoplay; encrypted-media; picture-in-picture";
+  iframe.src=url.href;
 }
 
 function openGuidedBlock(id=null) {
