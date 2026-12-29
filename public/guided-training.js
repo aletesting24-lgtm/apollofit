@@ -398,6 +398,10 @@ function loadGuidedVideo(details) {
   appendYouTubePlayer(player,{id:video.id,title:'Video guida di '+video.author,start:video.start});
 }
 
+const youtubePlayerOrigin="https://www.youtube-nocookie.com";
+const youtubePlayers=new WeakMap();
+let youtubeChannel=0;
+
 function appendYouTubePlayer(player,{id,title,start,autoplay=false}){
   if(!/^[A-Za-z0-9_-]{11}$/.test(id))return;
   const iframe=document.createElement("iframe");
@@ -405,16 +409,83 @@ function appendYouTubePlayer(player,{id,title,start,autoplay=false}){
   iframe.referrerPolicy="strict-origin-when-cross-origin";
   iframe.allow=autoplay?"autoplay; encrypted-media; picture-in-picture":"encrypted-media; picture-in-picture";
   iframe.allowFullscreen=true;
-  iframe.src="https://www.youtube-nocookie.com/embed/"+id+"?playsinline=1"+
+  iframe.addEventListener("load",()=>connectYouTubePlayer(iframe));
+  iframe.src=youtubePlayerOrigin+"/embed/"+id+"?playsinline=1&enablejsapi=1&origin="+encodeURIComponent(window.location.origin)+
     (Number.isInteger(start)&&start>0?"&start="+start:"")+(autoplay?"&autoplay=1&controls=1&fs=1":"");
   player.append(iframe);
 }
 
+function connectYouTubePlayer(iframe){
+  if(!iframe.isConnected||!iframe.contentWindow)return;
+  const source=iframe.contentWindow;
+  const controls=iframe.closest("details[data-video]").querySelector(".video-jump");
+  const player={iframe,controls,id:String(++youtubeChannel),current:null,duration:null,pending:null,connected:false};
+  youtubePlayers.set(source,player);
+  updateYouTubeJump(player,"Avvia il video per usare i salti.");
+  let attempts=0;
+  function listen(){
+    if(!iframe.isConnected||youtubePlayers.get(source)!==player||player.connected)return;
+    if(attempts++>=32){
+      updateYouTubeJump(player,"Per questo video puoi usare la barra o «Vai al punto».");
+      return;
+    }
+    sendYouTubeCommand(player,{event:"listening"});
+    setTimeout(listen,250);
+  }
+  listen();
+}
+
+function sendYouTubeCommand(player,message){
+  // Use the iframe's own channel without importing its JavaScript into ApolloFit.
+  player.iframe.contentWindow.postMessage(JSON.stringify({...message,id:player.id,channel:"widget"}),youtubePlayerOrigin);
+}
+
+window.addEventListener("message",event=>{
+  if(event.origin!==youtubePlayerOrigin||typeof event.data!=="string")return;
+  const player=youtubePlayers.get(event.source);
+  if(!player?.iframe.isConnected)return;
+  let message;
+  try{message=JSON.parse(event.data);}catch{return;}
+  if(String(message?.id)!==player.id||
+    (message.event!=="initialDelivery"&&message.event!=="infoDelivery"))return;
+  player.connected=true;
+  const {currentTime,duration}=message.info??{};
+  if(Number.isFinite(duration)&&duration>0)player.duration=duration;
+  if(!Number.isFinite(currentTime)||currentTime<0)return;
+  player.current=currentTime;
+  const pending=player.pending;
+  if(pending&&(Math.abs(currentTime-pending.target)<1.5||performance.now()>=pending.expires))player.pending=null;
+  updateYouTubeJump(player,"");
+});
+
+function updateYouTubeJump(player,message){
+  const disabled=player.current===null;
+  for(const button of player.controls.querySelectorAll("button"))button.disabled=disabled;
+  const status=player.controls.querySelector("[role=status]");
+  if(status.textContent!==message)status.textContent=message;
+}
+
+function jumpYouTubeVideo(button,seconds){
+  const iframe=button.closest("details[data-video]").querySelector(".guided-player iframe");
+  const player=iframe&&youtubePlayers.get(iframe.contentWindow);
+  if(!player||player.current===null||(seconds!==-10&&seconds!==10))return;
+  const now=performance.now();
+  const base=player.pending&&player.pending.expires>now?player.pending.target:player.current;
+  const target=Math.max(0,Math.min(player.duration??Infinity,base+seconds));
+  player.pending={target,expires:now+1500};
+  sendYouTubeCommand(player,{event:"command",func:"seekTo",args:[target,true]});
+}
+
 function youtubeSeekHtml(start=0){
-  return '<form class="video-seek" onsubmit="seekYouTubeVideo(event)" aria-label="Vai a un punto del video">'+
+  return '<div class="video-jump" role="group" aria-label="Salta di 10 secondi">'+
+    '<button type="button" class="btn" aria-label="Indietro di 10 secondi" onclick="jumpYouTubeVideo(this,-10)" disabled>−10 s</button>'+
+    '<button type="button" class="btn" aria-label="Avanti di 10 secondi" onclick="jumpYouTubeVideo(this,10)" disabled>+10 s</button>'+
+    '<p role="status">Avvia il video per usare i salti.</p></div>'+
+    '<details class="video-seek-options"><summary>Vai al punto</summary>'+
+    '<form class="video-seek" onsubmit="seekYouTubeVideo(event)" aria-label="Vai a un punto del video">'+
     '<label>Minuti<input name="minutes" type="number" inputmode="numeric" min="0" max="999" step="1" value="'+Math.floor(start/60)+'"></label>'+
     '<label>Secondi<input name="seconds" type="number" inputmode="numeric" min="0" max="59" step="1" value="'+(start%60)+'"></label>'+
-    '<button type="submit" class="btn">Vai al punto</button></form>';
+    '<button type="submit" class="btn">Vai al punto</button></form></details>';
 }
 
 function seekYouTubeVideo(event){
@@ -429,6 +500,13 @@ function seekYouTubeVideo(event){
   url.searchParams.set("autoplay","1");
   if(position>0)url.searchParams.set("start",position);
   else url.searchParams.delete("start");
+  const player=youtubePlayers.get(iframe.contentWindow);
+  if(player){
+    player.current=null;
+    player.pending=null;
+    updateYouTubeJump(player,"Avvia il video per usare i salti.");
+    youtubePlayers.delete(iframe.contentWindow);
+  }
   iframe.allow="autoplay; encrypted-media; picture-in-picture";
   iframe.src=url.href;
 }
