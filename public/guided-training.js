@@ -394,11 +394,18 @@ function loadGuidedVideo(details) {
   if(player.firstElementChild)return;
   const video=GUIDED_TRAINING.find(block=>block.video?.id===details.dataset.video&&String(block.video.start??0)===details.dataset.start)?.video;
   if(!video)return;
-  const iframe=document.createElement('iframe');
-  iframe.title='Video guida di '+video.author;
-  iframe.referrerPolicy='strict-origin-when-cross-origin';
+  appendYouTubePlayer(player,{id:video.id,title:'Video guida di '+video.author,start:video.start});
+}
+
+function appendYouTubePlayer(player,{id,title,start,autoplay=false}){
+  if(!/^[A-Za-z0-9_-]{11}$/.test(id))return;
+  const iframe=document.createElement("iframe");
+  iframe.title=title;
+  iframe.referrerPolicy="strict-origin-when-cross-origin";
+  iframe.allow=autoplay?"autoplay; encrypted-media; picture-in-picture":"encrypted-media; picture-in-picture";
   iframe.allowFullscreen=true;
-  iframe.src='https://www.youtube-nocookie.com/embed/'+video.id+'?playsinline=1'+(video.start?'&start='+video.start:'');
+  iframe.src="https://www.youtube-nocookie.com/embed/"+id+"?playsinline=1"+
+    (Number.isInteger(start)&&start>0?"&start="+start:"")+(autoplay?"&autoplay=1":"");
   player.append(iframe);
 }
 

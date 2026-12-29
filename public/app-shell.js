@@ -454,12 +454,36 @@ function exerciseGuideHtml(group,exercise,video){
   });
   var rows=[["Tecnica",guide.technique],["Muscoli",guide.muscles.join(", ")],
     ["Respirazione",guide.breathing],["Consiglio",guide.advice]];
-  return '<details class="exercise-guide"><summary>Guida esercizio</summary><dl class="guide-content">'+
+  return '<details class="exercise-guide"'+(video?' ontoggle="closeExerciseVideo(this)"':'')+
+    '><summary>Guida esercizio</summary><dl class="guide-content">'+
     rows.map(([label,value])=>'<dt>'+label+'</dt><dd>'+escapeHtml(value||"Da aggiungere nella Libreria")+'</dd>').join("")+'</dl>'+
-    (video?'<div class="exercise-video-link"><a href="https://www.youtube.com/watch?v='+video[0]+
-      '" target="_blank" rel="noopener noreferrer" aria-label="Video YouTube: '+escapeHtml(group.name)+'">'+
-      'Guarda su YouTube <span aria-hidden="true">↗</span></a>'+
-      '<small>'+escapeHtml(video[1])+(video[2]?' · '+escapeHtml(video[2]):'')+'</small></div>':'')+'</details>';
+    (video?exerciseVideoHtml(group.name,video):'')+'</details>';
+}
+
+function exerciseVideoHtml(name,[id,language,note]){
+  const title=escapeHtml(name);
+  return '<details class="exercise-video-link" name="workout-exercise-video" data-video="'+id+'" data-title="'+title+
+    '" ontoggle="toggleExerciseVideo(this)"><summary>Riproduci video qui</summary>'+
+    '<small>'+escapeHtml(language)+(note?' · '+escapeHtml(note):'')+'</small><div class="guided-player"></div>'+
+    '<a href="https://www.youtube.com/watch?v='+id+'" target="_blank" rel="noopener noreferrer" aria-label="Apri su YouTube: '+title+'">'+
+    'Apri su YouTube <span aria-hidden="true">↗</span></a></details>';
+}
+
+function toggleExerciseVideo(details){
+  const player=details.querySelector(".guided-player");
+  if(!details.open||!details.closest(".exercise-guide").open){
+    player.replaceChildren();
+    return;
+  }
+  if(!player.firstElementChild){
+    appendYouTubePlayer(player,{id:details.dataset.video,title:"Video esercizio: "+details.dataset.title,autoplay:true});
+  }
+}
+
+function closeExerciseVideo(guide){
+  if(guide.open)return;
+  const video=guide.querySelector(".exercise-video-link[open]");
+  if(video)video.open=false;
 }
 
 function renderMobility(day,main){
